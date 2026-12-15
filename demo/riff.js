@@ -23,17 +23,22 @@
   const PAL = { ink: '#07040f', white: '#ffffff', gold: '#f8d830', cyan: '#58f8f8', magenta: '#f858c8', red: '#f84848', green: '#58e858', skin: '#f8c898' };
 
   const $ = (s) => document.querySelector(s);
+  // The playfield is drawn at its own small size, and the browser's display layer stretches it to
+  // fill the screen (copying a full-resolution frame by hand every frame made phones lag).
   const canvas = $('#stage');
-  const out = canvas.getContext('2d');
-  const buf = document.createElement('canvas');
-  buf.width = W; buf.height = H;
-  const g = buf.getContext('2d');
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext('2d', { alpha: false, desynchronized: true });
+  let rect = null; // the canvas on screen (measured once, not on every move)
+  function fit() {
+    const k = Math.min(window.innerWidth / W, window.innerHeight / H);
+    Object.assign(canvas.style, { width: `${W * k}px`, height: `${H * k}px`, left: `${(window.innerWidth - W * k) / 2}px`, top: `${(window.innerHeight - H * k) / 2}px` });
+    rect = null;
+  }
 
   let audio = null; // AudioContext
   let songBuffer = null;
   let built = null;
   let state = null; // the current run
-  let view = { scale: 1, dx: 0, dy: 0 };
 
   // ---- story: the mission, one checkpoint per section --------------------------------------------
 
@@ -179,14 +184,28 @@
     for (const o of objs) Object.assign(o, { judged: null, follow: 0, followT: 0, held: false, spun: 0, lastAng: null, headHit: null });
     return {
       objs, startAt: 0, score: 0, combo: 0, maxCombo: 0, hope: 1, failed: false, done: false,
-      counts: { 300: 0, 100: 0, 50: 0, miss: 0 }, pops: [], checks: [], scene: 'storm', panel: null, panelAt: 0,
+      counts: { 300: 0, 100: 0, 50: 0, miss: 0 }, pops: [], touches: [], checks: [], scene: 'storm', panel: null, panelAt: 0,
       sectionStarts: SECTIONS.map((sec) => built.beats[sec.bar * 4]), nextCheck: 1, squadJump: 0, src: null,
       firstT: objs[0].t, lastT: objs[objs.length - 1].t,
     };
   }
-  function now() {
+  // Beat Frets' own audio offset for touch screens (Options), if this phone has one: same site, same
+  // speakers, same delay.
+  const CALIBRATION = (() => {
+    try { const s = JSON.parse(localStorage.getItem('beatfrets.save.v2')); return ((s && s.settings && s.settings.calibrationTouchMs) || 0) / 1000; } catch (e) { return 0; }
+  })();
+  /**
+   * The song position the player is hearing right now. The audio clock on phones moves in
+   * steps of 10-40 ms, so it's read through getOutputTimestamp (what's leaving the speaker, and
+   * when) and carried forward on the smooth performance.now() clock.
+   */
+  function now(atMs = performance.now()) {
     if (!state || !audio) return 0;
-    return audio.currentTime - state.startAt - (audio.outputLatency || audio.baseLatency || 0);
+    let ctxT;
+    const ts = audio.getOutputTimestamp ? audio.getOutputTimestamp() : null;
+    if (ts && ts.performanceTime > 0 && audio.state === 'running') ctxT = ts.contextTime + (atMs - ts.performanceTime) / 1000;
+    else ctxT = audio.currentTime - (audio.outputLatency || audio.baseLatency || 0) - (performance.now() - atMs) / 1000;
+    return ctxT - state.startAt - CALIBRATION;
   }
 
   async function start() {
@@ -249,26 +268,44 @@
 
   // Fingers on the screen: where they are (in playfield coordinates).
   const fingers = new Map();
+  const measure = () => { rect = canvas.getBoundingClientRect(); };
   function toField(e) {
-    const r = canvas.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) * (canvas.width / r.width) - view.dx) / view.scale, y: ((e.clientY - r.top) * (canvas.height / r.height) - view.dy) / view.scale };
+    if (!rect || !rect.width) measure();
+    return { x: ((e.clientX - rect.left) / rect.width) * W, y: ((e.clientY - rect.top) / rect.height) * H };
   }
+  const TOUCH_R = R * 1.6; // a thumb is bigger than a circle's edge: taps just outside still count
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     const p = toField(e);
     fingers.set(e.pointerId, { ...p, prevAng: null });
     if (!state || state.done) return;
-    const t = now();
-    // The earliest marker still waiting whose time is close: a tap on it is judged by timing.
-    const o = state.objs.find((x) => !x.judged && x.type !== 'spinner' && (x.type === 'circle' ? true : x.headHit == null) && x.t - t < 0.4 && t - x.t <= WIN[50]);
+    // Every touch shows where it landed, straight away.
+    state.touches.push({ x: p.x, y: p.y, at: performance.now() });
+    // Judged at the moment the finger landed (the event's own time), not when this code runs.
+    const t = now(e.timeStamp);
+    // The marker under the finger whose time is closest (not just the oldest one waiting).
+    let o = null, best = Infinity;
+    for (const x of state.objs) {
+      if (x.judged || x.type === 'spinner' || (x.type === 'slider' && x.headHit != null)) continue;
+      if (x.t - t > 0.35) break;
+      if (t - x.t > WIN[50]) continue;
+      if (Math.hypot(p.x - x.x, p.y - x.y) > TOUCH_R) continue;
+      const d = Math.abs(x.t - t);
+      if (d < best) { best = d; o = x; }
+    }
     if (!o) return;
-    if (Math.hypot(p.x - o.x, p.y - o.y) > R * 1.35) return;
-    const k = grade(Math.abs(t - o.t));
+    const k = grade(best);
     if (o.type === 'circle') judge(o, k || 'miss');
-    else { o.headHit = k || 0; if (k) tick(k); else tick('miss'); }
-  });
+    else { o.headHit = k || 0; tick(k || 'miss'); if (k) state.pops.push({ x: o.x, y: o.y, text: '', color: PAL.gold, at: performance.now() }); }
+  }, { passive: false });
   const lift = (e) => fingers.delete(e.pointerId);
-  canvas.addEventListener('pointermove', (e) => { const f = fingers.get(e.pointerId); if (f) Object.assign(f, toField(e)); });
+  canvas.addEventListener('pointermove', (e) => {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    // Every point the finger passed through since the last event, so fast slides and spins track.
+    const pts = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    Object.assign(f, toField(pts.length ? pts[pts.length - 1] : e));
+  });
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
   for (const ev of ['gesturestart', 'dblclick', 'contextmenu']) document.addEventListener(ev, (e) => e.preventDefault());
@@ -385,8 +422,18 @@
   }
 
   /** A comic panel scene, drawn into any context at any size (the playfield's background or a results card). */
-  function drawScene(ctx, scene, w, h, ms) {
-    const sc = Math.max(2, Math.round(h / 60)); // characters stay chunky in a small panel
+  /**
+   * The still part of a scene (sky, city or stadium, ground), drawn once and kept: redrawing every
+   * building and window each frame made phones drop frames.
+   */
+  const backCache = new Map();
+  function sceneBack(scene, w, h) {
+    const key = `${scene}|${w}x${h}`;
+    if (backCache.has(key)) return backCache.get(key);
+    const cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d');
+    const sc = Math.max(2, Math.round(h / 60));
     const r = seeded(scene.length * 31 + 5);
     const P = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), Math.round(ww), Math.round(hh)); };
     const indoorsStadium = ['gates', 'guard', 'toss', 'wobble', 'party', 'cold'].includes(scene);
@@ -413,8 +460,20 @@
         x += bw + 2 * sc;
       }
       P(0, ground, w, h - ground, '#2a2a38');
-      for (let lx = (ms / 6) % (24 * sc) - 24 * sc; lx < w; lx += 24 * sc) P(lx, ground + (h - ground) * 0.5, 12 * sc, sc, '#c8c8a0');
     }
+    backCache.set(key, cv);
+    return cv;
+  }
+
+  function drawScene(ctx, scene, w, h, ms) {
+    const sc = Math.max(2, Math.round(h / 60)); // characters stay chunky in a small panel
+    const r = seeded(scene.length * 31 + 9);
+    const P = (x, y, ww, hh, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), Math.round(ww), Math.round(hh)); };
+    const indoorsStadium = ['gates', 'guard', 'toss', 'wobble', 'party', 'cold'].includes(scene);
+    const night = ['storm', 'push', 'splash', 'walk', 'jam', 'fail'].includes(scene);
+    ctx.drawImage(sceneBack(scene, w, h), 0, 0);
+    const ground = h * 0.72;
+    if (!indoorsStadium) for (let lx = (ms / 6) % (24 * sc) - 24 * sc; lx < w; lx += 24 * sc) P(lx, ground + (h - ground) * 0.5, 12 * sc, sc, '#c8c8a0');
     const fy = ground - 13 * sc * 1.0; // feet on the ground
     const sad = ['splash', 'walk', 'jam', 'guard', 'wobble', 'cold', 'fail', 'storm'].includes(scene);
     const dotX = w * 0.42;
@@ -499,20 +558,11 @@
     if (state) {
       drawMarkers(t, ms);
       drawPops(ms);
+      drawTouches(ms);
       drawSquad(t, ms);
       drawHud(t);
       drawPanel(ms);
     }
-    // Scale the small playfield up to the screen.
-    const dpr = window.devicePixelRatio || 1;
-    const cw = Math.round(canvas.clientWidth * dpr), ch = Math.round(canvas.clientHeight * dpr);
-    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-    const scale = Math.min(cw / W, ch / H);
-    view = { scale, dx: (cw - W * scale) / 2, dy: (ch - H * scale) / 2 };
-    out.imageSmoothingEnabled = false;
-    out.fillStyle = '#05050f';
-    out.fillRect(0, 0, cw, ch);
-    out.drawImage(buf, Math.round(view.dx), Math.round(view.dy), Math.round(W * scale), Math.round(H * scale));
   }
 
   function drawMarkers(t) {
@@ -561,6 +611,18 @@
       if (t < o.t) ring(o.x, o.y, R + (R * 2) * ((o.t - t) / APPROACH), o.color, 3);
       g.globalAlpha = 1;
     }
+  }
+  /** Where fingers are: a flash where each touch landed, and a dot under every finger still down. */
+  function drawTouches(ms) {
+    state.touches = state.touches.filter((p) => ms - p.at < 220);
+    for (const p of state.touches) {
+      const k = (ms - p.at) / 220;
+      g.globalAlpha = 0.9 * (1 - k);
+      ring(p.x, p.y, 8 + k * 22, PAL.white, 3);
+    }
+    g.globalAlpha = 0.85;
+    for (const f of fingers.values()) { disc(f.x, f.y, 7, PAL.white); disc(f.x, f.y, 4, PAL.cyan); }
+    g.globalAlpha = 1;
   }
   function drawPops(ms) {
     state.pops = state.pops.filter((p) => ms - p.at < 600);
@@ -652,7 +714,7 @@
     if (portrait && audio.state === 'running') audio.suspend();
     else if (!portrait && audio.state === 'suspended' && document.visibilityState === 'visible') audio.resume();
   }
-  window.addEventListener('resize', checkOrientation);
+  window.addEventListener('resize', () => { fit(); checkOrientation(); });
   document.addEventListener('visibilitychange', () => {
     if (!audio || !state || state.done) return;
     if (document.visibilityState === 'hidden') audio.suspend(); else checkOrientation();
@@ -670,6 +732,7 @@
     draw();
     requestAnimationFrame(frame);
   }
+  fit();
   checkOrientation();
   requestAnimationFrame(frame);
 

@@ -23,6 +23,13 @@ ending; fewer, a colder one. If HOPE runs out, the mission fails.
 | Slider | Tap the start, then keep a thumb on the ball until the end. Scored on the tap and how much of it you followed. |
 | Spinner | Spin a thumb round the centre until time runs out (about 1.3 turns a second fills it; extra turns score bonus points). |
 
+Taps are judged at the moment the finger landed (the touch's own timestamp), against a smooth song
+clock (the audio output timestamp, carried forward between the phone's coarse audio ticks), and
+count up to 1.6× a circle's radius away. If Beat Frets has a touch-screen audio offset saved on this
+phone (Options), the demo uses it too. Every touch flashes where it landed, and a dot follows each
+finger while it's down. The playfield is drawn at 640×360 and the browser stretches it to the screen,
+so it holds 60 frames a second on mid-range phones.
+
 **HOPE** drains slowly while markers are coming and fills with every hit; a miss costs a chunk of it.
 Combos raise the score by 10% for every 10 in a row. Turning the phone upright, or switching away,
 pauses the song.

@@ -14,7 +14,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: #05050f; color: var(--text); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 body { font-family: var(--body); font-size: 20px; }
-#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; image-rendering: pixelated; }
+#stage { position: fixed; display: block; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none; }
 
 .screen { position: fixed; inset: 0; display: grid; place-items: center; padding: 12px 16px; overflow-y: auto; touch-action: pan-y;
   background: radial-gradient(ellipse at 50% 120%, rgba(248, 88, 200, 0.25), transparent 60%), rgba(7, 4, 15, 0.9); }
