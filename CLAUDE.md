@@ -2,24 +2,34 @@
 
 ## Testing before a push
 
-The full browser run (`npm run e2e`) plays real songs in real time and takes 10–15 minutes, so
-don't run it for every change.
+The full browser run (`npm run e2e`) plays Note Lab several times in real time with a multi-touch
+bot and takes about 5 minutes, so don't run it for every change.
 
-**Every change:** run `npm test` (unit tests, a few seconds), plus the browser section that covers
-what changed, then push:
+**Every change:** run `npm test` (type check + unit tests, seconds), plus the browser section that
+covers what changed, then push:
 
 | Changed | Run | About |
 | --- | --- | --- |
-| Phone layouts, touch controls, Tiles | `E2E_ONLY=touch npm run e2e` | a few min |
-| World boards, challenges, races, notices, Players' music | `E2E_ONLY=world npm run e2e` | 2 min |
-| Song list, Boards, records, Options save bar | `E2E_ONLY=records npm run e2e` | 1 min |
-| Only songs, docs or style tweaks with no new behaviour | `npm test` alone | seconds |
+| Judging, scoring, input, notes, the renderer's playfield | `E2E_ONLY=play npm run e2e` | 1 min |
+| The song clock, audio, pause/resume, note speed or offset | `E2E_ONLY=sync npm run e2e` | 2 min |
+| Layout, safe areas, rotation, screens, CSS | `E2E_ONLY=layout npm run e2e` | under 1 min |
+| Results, retry, life-out, options, the pause button, pack loading | `E2E_ONLY=flow npm run e2e` | 1.5 min |
+| The service worker or what's cached | `E2E_ONLY=offline npm run e2e` | seconds |
+| A song or the chart generator | `npm run build-charts`, commit `public/charts/`, then `npm test` | seconds |
+| Only docs or style tweaks with no new behaviour | `npm test` alone | seconds |
 
-**Full run (`npm run e2e`) only for big changes:** gameplay, scoring or timing, charts, input
-(keyboard, controller, touch), saving, the service worker or versioning, or anything touching
-several areas at once. When in doubt about whether a change is big, say which sections you ran.
+**Full run (`npm run e2e`) only for big changes:** gameplay, scoring or timing, charts, input,
+saving, the service worker or versioning, or anything touching several areas at once. When in
+doubt about whether a change is big, say which sections you ran.
 
-A run that fails must be fixed before pushing, whichever kind it was.
+A run that fails must be fixed before pushing, whichever kind it was. Screenshots of every screen
+land in `tests/e2e/shots/` (not committed): look at them after visual changes.
+
+## Versions
+
+The version lives only in `package.json`; the game and the service worker take it from there, and
+every build gets a fresh cache name. Bump the minor version for new songs or features, and add a
+line under "Versions" in the README.
 
 ## Publishing
 

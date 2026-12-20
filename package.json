@@ -1,13 +1,23 @@
 {
   "name": "beat-frets",
-  "version": "1.65.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Keyboard rhythm game that auto-generates note charts from your own MP3s.",
+  "type": "module",
+  "description": "Beat Frets: a mobile, landscape rhythm game with free-width lanes, holds, flicks and traces.",
   "scripts": {
-    "start": "npx --yes http-server -c-1 -p 8080 .",
-    "test": "node --test tests/analyzer.test.js tests/save.test.js tests/songs.test.js tests/bonus.test.js tests/world.test.js tests/version.test.js tests/daily.test.js tests/boss.test.js",
-    "build-charts": "node tools/build-charts.js",
-    "e2e": "node tests/e2e.js"
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc --noEmit && node --test --experimental-strip-types --disable-warning=ExperimentalWarning tests/unit/*.test.ts",
+    "build-charts": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/build-charts.ts",
+    "e2e": "vite build && node tests/e2e/run.js",
+    "song-stats": "node --experimental-strip-types --disable-warning=ExperimentalWarning .claude/skills/add-song/scripts/song-stats.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
   },
   "license": "MIT"
 }

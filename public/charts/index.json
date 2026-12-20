@@ -1,0 +1,625 @@
+{
+ "songs": [
+  {
+   "id": "pixel-overture",
+   "title": "Pixel Overture",
+   "blurb": "A bright warm-up in C major.",
+   "theme": "classic",
+   "tier": "rookie",
+   "bpm": 104,
+   "duration": 58.9,
+   "levels": {
+    "easy": 8,
+    "normal": 12,
+    "hard": 19,
+    "expert": 23,
+    "master": 30
+   },
+   "notes": {
+    "easy": 89,
+    "normal": 115,
+    "hard": 191,
+    "expert": 192,
+    "master": 279
+   }
+  },
+  {
+   "id": "turbo-cartridge",
+   "title": "Turbo Cartridge",
+   "blurb": "A racing-game rush in E minor.",
+   "theme": "classic",
+   "tier": "pro",
+   "bpm": 140,
+   "duration": 58.4,
+   "levels": {
+    "easy": 7,
+    "normal": 12,
+    "hard": 20,
+    "expert": 25,
+    "master": 30
+   },
+   "notes": {
+    "easy": 42,
+    "normal": 121,
+    "hard": 217,
+    "expert": 227,
+    "master": 305
+   }
+  },
+  {
+   "id": "castle-overdrive",
+   "title": "Castle Overdrive",
+   "blurb": "A final-boss gauntlet in D harmonic minor.",
+   "theme": "classic",
+   "tier": "boss",
+   "bpm": 168,
+   "duration": 54.9,
+   "levels": {
+    "easy": 7,
+    "normal": 13,
+    "hard": 19,
+    "expert": 25,
+    "master": 30
+   },
+   "notes": {
+    "easy": 69,
+    "normal": 140,
+    "hard": 157,
+    "expert": 257,
+    "master": 317
+   }
+  },
+  {
+   "id": "haunted-hallway",
+   "title": "Haunted Hallway",
+   "blurb": "A creeping monster march on a wobbly organ.",
+   "theme": "spooky",
+   "tier": "rookie",
+   "bpm": 112,
+   "duration": 97.8,
+   "levels": {
+    "easy": 9,
+    "normal": 12,
+    "hard": 19,
+    "expert": 23,
+    "master": 26
+   },
+   "notes": {
+    "easy": 164,
+    "normal": 171,
+    "hard": 268,
+    "expert": 322,
+    "master": 373
+   }
+  },
+  {
+   "id": "graveyard-shift",
+   "title": "Graveyard Shift",
+   "blurb": "Skeletons dance a fast, spooky shuffle.",
+   "theme": "spooky",
+   "tier": "pro",
+   "bpm": 138,
+   "duration": 93.9,
+   "levels": {
+    "easy": 8,
+    "normal": 12,
+    "hard": 20,
+    "expert": 24,
+    "master": 30
+   },
+   "notes": {
+    "easy": 93,
+    "normal": 186,
+    "hard": 351,
+    "expert": 362,
+    "master": 527
+   }
+  },
+  {
+   "id": "witching-hour",
+   "title": "Witching Hour",
+   "blurb": "Midnight strikes: a racing pipe organ and thundering timpani.",
+   "theme": "spooky",
+   "tier": "boss",
+   "bpm": 172,
+   "duration": 92.8,
+   "levels": {
+    "easy": 7,
+    "normal": 13,
+    "hard": 20,
+    "expert": 26,
+    "master": 30
+   },
+   "notes": {
+    "easy": 129,
+    "normal": 239,
+    "hard": 297,
+    "expert": 457,
+    "master": 558
+   }
+  },
+  {
+   "id": "garage-jam",
+   "title": "Garage Jam",
+   "blurb": "Plug in and stomp along: a simple, chunky first riff.",
+   "theme": "rock",
+   "tier": "rookie",
+   "bpm": 104,
+   "duration": 95.8,
+   "levels": {
+    "easy": 8,
+    "normal": 12,
+    "hard": 19,
+    "expert": 23,
+    "master": 26
+   },
+   "notes": {
+    "easy": 161,
+    "normal": 198,
+    "hard": 315,
+    "expert": 313,
+    "master": 356
+   }
+  },
+  {
+   "id": "power-chord-party",
+   "title": "Power Chord Party",
+   "blurb": "Crunchy guitars and a big stadium chorus.",
+   "theme": "rock",
+   "tier": "pro",
+   "bpm": 128,
+   "duration": 93.5,
+   "levels": {
+    "easy": 7,
+    "normal": 13,
+    "hard": 20,
+    "expert": 24,
+    "master": 30
+   },
+   "notes": {
+    "easy": 91,
+    "normal": 199,
+    "hard": 370,
+    "expert": 391,
+    "master": 490
+   }
+  },
+  {
+   "id": "amp-overload",
+   "title": "Amp Overload",
+   "blurb": "A fast, shredding speed-metal blast.",
+   "theme": "rock",
+   "tier": "boss",
+   "bpm": 160,
+   "duration": 93.5,
+   "levels": {
+    "easy": 8,
+    "normal": 13,
+    "hard": 22,
+    "expert": 25,
+    "master": 32
+   },
+   "notes": {
+    "easy": 121,
+    "normal": 229,
+    "hard": 448,
+    "expert": 449,
+    "master": 666
+   }
+  },
+  {
+   "id": "heros-dawn",
+   "title": "Hero's Dawn",
+   "blurb": "A brassy fanfare for the start of a quest.",
+   "theme": "epic",
+   "tier": "rookie",
+   "bpm": 120,
+   "duration": 91.5,
+   "levels": {
+    "easy": 8,
+    "normal": 13,
+    "hard": 20,
+    "expert": 24,
+    "master": 27
+   },
+   "notes": {
+    "easy": 70,
+    "normal": 183,
+    "hard": 299,
+    "expert": 336,
+    "master": 375
+   }
+  },
+  {
+   "id": "final-quest",
+   "title": "Final Quest",
+   "blurb": "The last dungeon: thundering timpani and a heroic charge.",
+   "theme": "epic",
+   "tier": "pro",
+   "bpm": 152,
+   "duration": 85.6,
+   "levels": {
+    "easy": 7,
+    "normal": 13,
+    "hard": 21,
+    "expert": 25,
+    "master": 31
+   },
+   "notes": {
+    "easy": 105,
+    "normal": 197,
+    "hard": 373,
+    "expert": 399,
+    "master": 528
+   }
+  },
+  {
+   "id": "dragons-lair",
+   "title": "Dragon's Lair",
+   "blurb": "The final boss wakes: blazing brass and pounding drums.",
+   "theme": "epic",
+   "tier": "boss",
+   "bpm": 172,
+   "duration": 92.8,
+   "levels": {
+    "easy": 8,
+    "normal": 13,
+    "hard": 21,
+    "expert": 25,
+    "master": 30
+   },
+   "notes": {
+    "easy": 129,
+    "normal": 251,
+    "hard": 354,
+    "expert": 452,
+    "master": 577
+   }
+  },
+  {
+   "id": "starlight-drift",
+   "title": "Starlight Drift",
+   "blurb": "Float past the planets on a dreamy, twinkling cruise.",
+   "theme": "space",
+   "tier": "rookie",
+   "bpm": 108,
+   "duration": 96.8,
+   "levels": {
+    "easy": 9,
+    "normal": 13,
+    "hard": 19,
+    "expert": 23,
+    "master": 26
+   },
+   "notes": {
+    "easy": 154,
+    "normal": 196,
+    "hard": 273,
+    "expert": 316,
+    "master": 355
+   }
+  },
+  {
+   "id": "warp-speed",
+   "title": "Warp Speed",
+   "blurb": "Engage! A bold voyage to where no song has gone before.",
+   "theme": "space",
+   "tier": "pro",
+   "bpm": 140,
+   "duration": 92.6,
+   "levels": {
+    "easy": 8,
+    "normal": 13,
+    "hard": 21,
+    "expert": 25,
+    "master": 28
+   },
+   "notes": {
+    "easy": 81,
+    "normal": 193,
+    "hard": 364,
+    "expert": 367,
+    "master": 445
+   }
+  },
+  {
+   "id": "galactic-showdown",
+   "title": "Galactic Showdown",
+   "blurb": "Starfighters scramble: blazing brass and a battle across the stars.",
+   "theme": "space",
+   "tier": "boss",
+   "bpm": 168,
+   "duration": 94.9,
+   "levels": {
+    "easy": 7,
+    "normal": 13,
+    "hard": 20,
+    "expert": 26,
+    "master": 29
+   },
+   "notes": {
+    "easy": 129,
+    "normal": 245,
+    "hard": 305,
+    "expert": 446,
+    "master": 563
+   }
+  },
+  {
+   "id": "big-top-parade",
+   "title": "Big Top Parade",
+   "blurb": "Roll up, roll up! A steam calliope leads the circus into town.",
+   "theme": "carnival",
+   "tier": "rookie",
+   "bpm": 112,
+   "duration": 93.5,
+   "levels": {
+    "easy": 9,
+    "normal": 12,
+    "hard": 19,
+    "expert": 23,
+    "master": 26
+   },
+   "notes": {
+    "easy": 169,
+    "normal": 175,
+    "hard": 256,
+    "expert": 311,
+    "master": 353
+   }
+  },
+  {
+   "id": "clown-car-chaos",
+   "title": "Clown Car Chaos",
+   "blurb": "Honk honk! Twenty clowns tumble out, sliding up and down the scale.",
+   "theme": "carnival",
+   "tier": "pro",
+   "bpm": 138,
+   "duration": 93.9,
+   "levels": {
+    "easy": 8,
+    "normal": 12,
+    "hard": 21,
+    "expert": 24,
+    "master": 31
+   },
+   "notes": {
+    "easy": 77,
+    "normal": 212,
+    "hard": 380,
+    "expert": 389,
+    "master": 553
+   }
+  },
+  {
+   "id": "ringmasters-gallop",
+   "title": "Ringmaster's Gallop",
+   "blurb": "The grand finale: a breakneck circus galop with runaway runs.",
+   "theme": "carnival",
+   "tier": "boss",
+   "bpm": 172,
+   "duration": 92.8,
+   "levels": {
+    "easy": 8,
+    "normal": 13,
+    "hard": 21,
+    "expert": 25,
+    "master": 30
+   },
+   "notes": {
+    "easy": 129,
+    "normal": 257,
+    "hard": 342,
+    "expert": 460,
+    "master": 574
+   }
+  },
+  {
+   "id": "cafe-cha-cha",
+   "title": "Café Cha-Cha",
+   "blurb": "One, two, cha-cha-cha! An easy Latin step to warm up the dance floor.",
+   "theme": "salsa",
+   "tier": "rookie",
+   "bpm": 112,
+   "duration": 93.5,
+   "levels": {
+    "easy": 9,
+    "normal": 12,
+    "hard": 19,
+    "expert": 23,
+    "master": 27
+   },
+   "notes": {
+    "easy": 167,
+    "normal": 173,
+    "hard": 312,
+    "expert": 307,
+    "master": 379
+   }
+  },
+  {
+   "id": "conga-line",
+   "title": "Conga Line",
+   "blurb": "Everybody join in! Rolling congas and a piano that never stops moving.",
+   "theme": "salsa",
+   "tier": "pro",
+   "bpm": 140,
+   "duration": 92.6,
+   "levels": {
+    "easy": 8,
+    "normal": 13,
+    "hard": 20,
+    "expert": 24,
+    "master": 30
+   },
+   "notes": {
+    "easy": 116,
+    "normal": 208,
+    "hard": 318,
+    "expert": 333,
+    "master": 561
+   }
+  },
+  {
+   "id": "fuego-mambo",
+   "title": "Fuego Mambo",
+   "blurb": "The dance floor is on fire: a blazing mambo with racing piano and timbales.",
+   "theme": "salsa",
+   "tier": "boss",
+   "bpm": 172,
+   "duration": 92.8,
+   "levels": {
+    "easy": 8,
+    "normal": 13,
+    "hard": 20,
+    "expert": 25,
+    "master": 29
+   },
+   "notes": {
+    "easy": 129,
+    "normal": 250,
+    "hard": 335,
+    "expert": 445,
+    "master": 557
+   }
+  },
+  {
+   "id": "block-party",
+   "title": "Block Party",
+   "blurb": "Heads nodding on the corner: a laid-back boom-bap groove.",
+   "theme": "hiphop",
+   "tier": "rookie",
+   "bpm": 88,
+   "duration": 96.2,
+   "levels": {
+    "easy": 8,
+    "normal": 12,
+    "hard": 18,
+    "expert": 23,
+    "master": 27
+   },
+   "notes": {
+    "easy": 133,
+    "normal": 175,
+    "hard": 247,
+    "expert": 298,
+    "master": 353
+   }
+  },
+  {
+   "id": "cipher-session",
+   "title": "Cipher Session",
+   "blurb": "Pass the mic: crisp drums, rolling hats and a bouncing 808.",
+   "theme": "hiphop",
+   "tier": "pro",
+   "bpm": 130,
+   "duration": 95.8,
+   "levels": {
+    "easy": 7,
+    "normal": 12,
+    "hard": 20,
+    "expert": 24,
+    "master": 31
+   },
+   "notes": {
+    "easy": 102,
+    "normal": 206,
+    "hard": 346,
+    "expert": 374,
+    "master": 606
+   }
+  },
+  {
+   "id": "mic-drop",
+   "title": "Mic Drop",
+   "blurb": "The final battle: a hard trap beat with rapid-fire hats and a sliding 808.",
+   "theme": "hiphop",
+   "tier": "boss",
+   "bpm": 165,
+   "duration": 96.6,
+   "levels": {
+    "easy": 8,
+    "normal": 13,
+    "hard": 21,
+    "expert": 25,
+    "master": 29
+   },
+   "notes": {
+    "easy": 122,
+    "normal": 208,
+    "hard": 406,
+    "expert": 454,
+    "master": 536
+   }
+  },
+  {
+   "id": "joyful-ode",
+   "title": "Ode to Joy (Remix)",
+   "blurb": "Beethoven's Ninth gets a backbeat: the tune everyone knows.",
+   "theme": "classical",
+   "tier": "rookie",
+   "bpm": 112,
+   "duration": 97.8,
+   "levels": {
+    "easy": 9,
+    "normal": 12,
+    "hard": 19,
+    "expert": 23,
+    "master": 26
+   },
+   "notes": {
+    "easy": 173,
+    "normal": 179,
+    "hard": 309,
+    "expert": 327,
+    "master": 374
+   }
+  },
+  {
+   "id": "elise-rocks",
+   "title": "Für Elise Rocks",
+   "blurb": "Beethoven's famous piano piece, plugged in and turned up.",
+   "theme": "classical",
+   "tier": "pro",
+   "bpm": 138,
+   "duration": 90.5,
+   "levels": {
+    "easy": 7,
+    "normal": 13,
+    "hard": 21,
+    "expert": 25,
+    "master": 31
+   },
+   "notes": {
+    "easy": 100,
+    "normal": 208,
+    "hard": 365,
+    "expert": 394,
+    "master": 561
+   }
+  },
+  {
+   "id": "mountain-king",
+   "title": "Hall of the Mountain King",
+   "blurb": "Grieg's trolls creep in, then the tempo climbs and climbs: hang on!",
+   "theme": "classical",
+   "tier": "boss",
+   "bpm": 126,
+   "duration": 90,
+   "levels": {
+    "easy": 8,
+    "normal": 14,
+    "hard": 21,
+    "expert": 27,
+    "master": 31
+   },
+   "notes": {
+    "easy": 95,
+    "normal": 241,
+    "hard": 325,
+    "expert": 463,
+    "master": 545
+   }
+  }
+ ]
+}
