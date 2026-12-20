@@ -56,7 +56,7 @@ export const NOTE_LAB: ChartFile = {
     { beat: 11.5, text: 'GOLD = CRITICAL' },
     { beat: 15.5, text: 'CHORDS: BOTH THUMBS' },
     { beat: 23.5, text: 'HOLD AND FOLLOW THE RIBBON' },
-    { beat: 32.5, text: 'FLICK: SWIPE ON THE ARROWS' },
+    { beat: 32.5, text: 'FLICK: SWIPE THE WAY THE ARROW POINTS' },
     { beat: 39.5, text: 'TRACE: JUST KEEP A FINGER THERE' },
     { beat: 45.5, text: 'HOLD ONE SIDE, TAP THE OTHER' },
     { beat: 51.5, text: 'HOLD, THEN FLICK OFF THE END' },

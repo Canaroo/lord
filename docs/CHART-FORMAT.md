@@ -67,7 +67,8 @@ Touch it as it reaches the line.
 { "type": "flick", "beat": 8, "lane": 0, "width": 4, "dir": "up" }
 ```
 
-Touch and swipe. `up` takes any direction; `left` and `right` want that direction (the wrong way
+Touch and swipe. `up` takes any direction; `left` and `right` are diagonals, drawn 40° off
+straight up: they want a swipe within 55° of the arrow that leans its way (the wrong way
 caps the note at GREAT and shows FLICK under the judgement). A finger already down can slide onto a flick and
 swipe. A swipe is a fast move (about 0.5 px/ms) over a short distance (4% of the screen height).
 
@@ -127,14 +128,14 @@ chord is just several notes at one beat; they mustn't overlap.
 
 | | Window | Score | Combo | Life |
 | --- | --- | --- | --- | --- |
-| PERFECT | ±41.7 ms (critical ±50 ms) | 100% | keeps | |
-| GREAT | ±83.3 ms | 70% | keeps | |
+| PERFECT | ±41.7 ms (critical ±50 ms) | 100% | keeps | +2 (not hold ticks) |
+| GREAT | ±83.3 ms | 70% | keeps | +1 (not hold ticks) |
 | GOOD | ±108.3 ms | 50% | breaks | |
 | BAD | ±125 ms | 0 | breaks | −40 |
 | MISS | later | 0 | breaks | −80 (a hold tick −40) |
 
 A note is worth 1,000 × its weight (1, critical 1.5, a hold tick 0.1, a critical tick 0.15),
-plus a combo bonus of +1% per 100 combo, up to +10%. Life starts at 1,000; at 0 the score freezes,
+plus a combo bonus of +1% per 100 combo, up to +10%. Life starts at 1,000 and never goes past it; at 0 the score freezes,
 the song plays on, and a RETRY chip appears. Grades: S ≥ 95% of the maximum, A ≥ 88%, B ≥ 78%, C ≥ 65%.
 
 ## Making charts

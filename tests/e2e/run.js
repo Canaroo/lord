@@ -72,7 +72,7 @@ function planActions(page) {
     const acts = [];
     let fid = 100;
     const flickMoves = (id, x, y, t, dir) => {
-      const dx = dir === 'left' ? -22 : dir === 'right' ? 22 : 0, dy = dir === 'left' || dir === 'right' ? -4 : -22;
+      const dx = dir === 'left' ? -15 : dir === 'right' ? 15 : 0, dy = dir === 'left' || dir === 'right' ? -17 : -22;
       for (let k = 1; k <= 4; k++) acts.push({ t: t + k * 0.008, type: 'move', id, x: x + dx * k, y: y + dy * k });
       acts.push({ t: t + 0.045, type: 'up', id, x: x + dx * 4, y: y + dy * 4 });
     };

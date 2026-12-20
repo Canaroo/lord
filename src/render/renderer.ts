@@ -11,6 +11,7 @@ import type { Compiled, Judgement, Obj } from '../chart/compile.ts';
 import { holdSpan } from '../chart/compile.ts';
 import { SUBLANES } from '../chart/schema.ts';
 import type { Stats } from '../game/judge.ts';
+import { FLICK_TILT } from '../game/judge.ts';
 import type { Layout } from './geometry.ts';
 import { depthAtY, scaleAt, xAt, yAt } from './geometry.ts';
 
@@ -26,6 +27,8 @@ export const COLORS = {
 } as const;
 type Look = keyof typeof COLORS;
 
+/** Flick arrow size limits, in note heights, and how long one glide of it takes (s). */
+const ARROW_MIN = 2.0, ARROW_MAX = 2.8, ARROW_PERIOD = 0.6;
 const JUDGE_TEXT: Record<Judgement, string> = { perfect: 'PERFECT', great: 'GREAT', good: 'GOOD', bad: 'BAD', miss: 'MISS' };
 const JUDGE_COLOR: Record<Judgement, string> = { perfect: '#7ff8ff', great: '#ff8fe0', good: '#7dffb0', bad: '#b08cff', miss: '#9aa0b8' };
 
@@ -287,12 +290,12 @@ export class Renderer {
     g.stroke();
     g.restore();
     // A faint band around the line: where to play.
-    const band = g.createLinearGradient(0, yJ - L.noteH * 1.6, 0, yJ + L.noteH * 1.6);
+    const band = g.createLinearGradient(0, yJ - L.fxH * 1.6, 0, yJ + L.fxH * 1.6);
     band.addColorStop(0, 'rgba(120,230,255,0)');
     band.addColorStop(0.5, fever ? 'rgba(255,200,80,0.16)' : 'rgba(120,230,255,0.12)');
     band.addColorStop(1, 'rgba(120,230,255,0)');
     g.fillStyle = band;
-    g.fillRect(xAt(L, 0, 1), yJ - L.noteH * 1.6, L.wJ, L.noteH * 3.2);
+    g.fillRect(xAt(L, 0, 1), yJ - L.fxH * 1.6, L.wJ, L.fxH * 3.2);
     return c;
   }
 
@@ -332,47 +335,65 @@ export class Renderer {
       this.notes.set(look, slice(look, false));
       this.notes.set(look + ':thin', slice(look, true));
     }
-    // Flick arrows: one bold chevron per direction (drawn in a moving stack), and a small
-    // chevron mark for the note body.
+    // Flick arrows: a bold double dart per direction, straight up or tilted FLICK_TILT to
+    // either side, and a small white chevron for the note body (same tilt).
     this.arrows.clear();
+    // A swept dart (apex about 65°): unlike a wide chevron, it still points when tilted.
     const chevron = (g: CanvasRenderingContext2D, S: number) => {
       g.beginPath();
-      g.moveTo(0, -S * 0.3);
-      g.lineTo(S * 0.38, S * 0.08);
-      g.lineTo(S * 0.24, S * 0.22);
-      g.lineTo(0, -S * 0.02);
-      g.lineTo(-S * 0.24, S * 0.22);
-      g.lineTo(-S * 0.38, S * 0.08);
+      g.moveTo(0, -S * 0.34);
+      g.lineTo(S * 0.27, S * 0.16);
+      g.lineTo(0, S * 0.04);
+      g.lineTo(-S * 0.27, S * 0.16);
       g.closePath();
     };
-    const rot: Record<string, number> = { up: 0, left: -Math.PI / 2, right: Math.PI / 2 };
+    const rot: Record<string, number> = { up: 0, left: -FLICK_TILT, right: FLICK_TILT };
     for (const look of ['flick', 'critical'] as Look[]) {
       for (const dir of ['up', 'left', 'right']) {
-        const S = Math.round(H * 2.6);
+        const S = Math.round(H * ARROW_MAX * 1.25);
         const [c, g] = canvas(S, S);
         g.translate(S / 2, S / 2);
         g.rotate(rot[dir]);
         const [c0, c1, glow] = COLORS[look];
-        g.shadowColor = glow;
-        g.shadowBlur = S * 0.14;
-        const grad = g.createLinearGradient(0, -S * 0.3, 0, S * 0.22);
-        grad.addColorStop(0, c0);
+        const grad = g.createLinearGradient(0, -S * 0.44, 0, S * 0.34);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.3, c0);
         grad.addColorStop(1, c1);
+        // The trailing chevron: dimmer and smaller, so the pair reads as motion.
+        g.save();
+        g.translate(0, S * 0.2);
+        g.scale(0.72, 0.72);
+        g.globalAlpha = 0.6;
+        g.shadowColor = glow;
+        g.shadowBlur = S * 0.08;
         g.fillStyle = grad;
         chevron(g, S);
         g.fill();
+        g.restore();
+        // The lead chevron: dark rim for contrast on any background, then fill and a white edge.
+        g.save();
+        g.translate(0, -S * 0.1);
+        g.lineJoin = 'round';
+        chevron(g, S);
+        g.strokeStyle = 'rgba(20,0,35,0.75)';
+        g.lineWidth = Math.max(2, S * 0.07);
+        g.stroke();
+        g.shadowColor = glow;
+        g.shadowBlur = S * 0.12;
+        g.fillStyle = grad;
+        g.fill();
         g.shadowBlur = 0;
         g.strokeStyle = 'rgba(255,255,255,0.95)';
-        g.lineWidth = Math.max(1.2, S * 0.035);
-        g.lineJoin = 'round';
+        g.lineWidth = Math.max(1.2, S * 0.03);
         g.stroke();
+        g.restore();
         this.arrows.set(look + ':' + dir, c);
       }
     }
     for (const dir of ['up', 'left', 'right']) {
-      const S = Math.round(H * 1.1);
+      const S = Math.round(H * 1.15);
       const [c, g] = canvas(S, S);
-      g.translate(S / 2, S / 2);
+      g.translate(S / 2, S / 2 + S * 0.04);
       g.rotate(rot[dir]);
       g.fillStyle = '#ffffff';
       g.strokeStyle = 'rgba(60,0,40,0.7)';
@@ -440,7 +461,7 @@ export class Renderer {
     cg.fillRect(0, 0, 32, col.height);
     this.column = col;
     // The line's flare.
-    const [lg, lgg] = canvas(64, Math.round(L.noteH * 3 * k));
+    const [lg, lgg] = canvas(64, Math.round(L.fxH * 3 * k));
     const lgrad = lgg.createLinearGradient(0, 0, 0, lg.height);
     lgrad.addColorStop(0, 'rgba(255,220,120,0)');
     lgrad.addColorStop(0.5, 'rgba(255,220,120,0.7)');
@@ -489,7 +510,7 @@ export class Renderer {
         const st = this.snext++ % this.S;
         this.sx[st] = x; this.sy[st] = y - L.noteH * 0.8; this.slife[st] = 1; this.scrit[st] = o.critical ? 1 : 0;
         this.sdir[st] = o.dir === 'left' ? 1 : o.dir === 'right' ? 2 : 0;
-        this.ssize[st] = Math.min(1.5, 0.85 + o.width * 0.1);
+        this.ssize[st] = this.arrowSize(o);
       }
     } else {
       const q = this.qnext++ % this.Q;
@@ -503,7 +524,7 @@ export class Renderer {
       const p = this.pnext++ % this.P;
       this.px[p] = x + (Math.random() * 2 - 1) * halfW;
       this.py[p] = y;
-      this.pvx[p] = (Math.random() * 2 - 1) * (small ? 60 : 160) + (up ? side * 320 : 0);
+      this.pvx[p] = (Math.random() * 2 - 1) * (small ? 60 : 160) + (up ? side * 420 * Math.sin(FLICK_TILT) : 0);
       this.pvy[p] = -(up ? 260 + Math.random() * 380 : 90 + Math.random() * 260) * (0.6 + 0.4 * power);
       this.pmax[p] = this.plife[p] = 0.35 + Math.random() * 0.35;
       this.psize[p] = (small ? 5 : o.critical ? 11 : 8) * (0.6 + Math.random() * 0.6);
@@ -604,7 +625,7 @@ export class Renderer {
       const kick = Math.pow(1 - ph, 3) * (down ? 1 : 0.6);
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = (0.22 + 0.2 * fever) * kick;
-      g.drawImage(this.lineGlow, xAt(L, 0, 1), L.yJ - L.noteH * 1.5, L.wJ, L.noteH * 3);
+      g.drawImage(this.lineGlow, xAt(L, 0, 1), L.yJ - L.fxH * 1.5, L.wJ, L.fxH * 3);
       const sT = scaleAt(L, 1), yT = yAt(L, 1);
       g.globalAlpha = 0.5 * kick;
       g.lineWidth = 2 + 2 * kick;
@@ -824,31 +845,39 @@ export class Renderer {
     this.g.drawImage(img, x - w / 2, y - h / 2, w, h);
   }
 
+  /** Drawn size (css px, at the line) of a flick's arrow: about half the note's width, within limits. */
+  private arrowSize(o: Obj) {
+    const L = this.L;
+    const noteW = (o.width / SUBLANES) * L.wJ;
+    return Math.max(ARROW_MIN * L.noteH, Math.min(ARROW_MAX * L.noteH, noteW * 0.5));
+  }
+
   /**
-   * A flick's direction: a chevron on the note, and a stack of three big chevrons that keeps
-   * sliding the way to flick (up, or straight left or right), fading in and out as they go.
+   * A flick's direction: a chevron on the note, and one big arrow just past the note's edge
+   * that keeps gliding the way to flick (straight up, or diagonally up-left or up-right) and
+   * fading, like a hint of the gesture. It sits beyond the note and fades as it goes, so the
+   * notes behind it stay readable.
    */
   private arrow(o: Obj, d: number) {
-    const L = this.L, g = this.g;
+    const L = this.L, g = this.g, k = this.scale;
     const s = scaleAt(L, d);
     const dir = o.dir || 'up';
+    const side = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
     const cx = xAt(L, o.lane + o.width / 2, s), y = yAt(L, d);
     const base = g.globalAlpha;
-    this.stamp(this.arrows.get('mark:' + dir)!, cx, y, s * 1.7);
+    this.stamp(this.arrows.get('mark:' + dir)!, cx, y, s);
     const img = this.arrows.get((o.critical ? 'critical' : 'flick') + ':' + dir)!;
     // Arrows shrink less with distance than the notes do, so the direction reads early.
-    const sa = Math.pow(s, 0.7);
-    const size = Math.min(1.5, 0.85 + o.width * 0.1) * sa;
-    const span = L.noteH * 3.6 * sa;
-    const phase = (this.now * 1.7) % 1;
-    const side = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
-    for (let k = 0; k < 3; k++) {
-      const f = (k + phase) / 3;
-      const a = Math.min(1, f / 0.22) * Math.min(1, (1 - f) / 0.3);
-      g.globalAlpha = base * a;
-      if (side === 0) this.stamp(img, cx, y - L.noteH * 1.1 * sa - f * span, size * (1 - 0.12 * f));
-      else this.stamp(img, cx + side * (L.noteH * 0.6 * sa + f * span), y - L.noteH * 1.2 * sa, size * (1 - 0.12 * f));
-    }
+    const A = this.arrowSize(o) * Math.pow(s, 0.8);
+    const ux = side * Math.sin(FLICK_TILT), uy = side ? -Math.cos(FLICK_TILT) : -1;
+    const p = (this.now % ARROW_PERIOD) / ARROW_PERIOD;
+    const dist = L.noteH * 0.5 * s + A * 0.36 + p * A * 0.4;
+    // Never fully gone, so the direction can be read at any moment of the glide.
+    g.globalAlpha = base * (0.5 + 0.5 * Math.min(1, p / 0.12) * (1 - p * p * p));
+    // Added light, like the hit bursts: it glows on the dark highway and never darkens a note.
+    g.globalCompositeOperation = 'lighter';
+    this.stamp(img, cx + ux * dist, y + uy * dist, A / (img.width / k));
+    g.globalCompositeOperation = 'source-over';
     g.globalAlpha = base;
   }
 
@@ -897,11 +926,13 @@ export class Renderer {
       const dist = (1 - Math.pow(1 - e, 3)) * L.noteH * 5;
       const dir = this.sdir[i];
       const img = this.arrows.get((this.scrit[i] ? 'critical' : 'flick') + ':' + (dir === 1 ? 'left' : dir === 2 ? 'right' : 'up'))!;
-      const dx = dir === 1 ? -1 : dir === 2 ? 1 : 0, dy = dir === 0 ? -1 : -0.15;
+      const dx = dir === 1 ? -Math.sin(FLICK_TILT) : dir === 2 ? Math.sin(FLICK_TILT) : 0;
+      const dy = dir === 0 ? -1 : -Math.cos(FLICK_TILT);
+      const sc = this.ssize[i] / (img.width / this.scale);
       for (let k = 0; k < 3; k++) {
         const back = k * L.noteH * 0.7 * Math.min(1, e * 3);
         g.globalAlpha = life * (1 - k * 0.32);
-        this.stamp(img, this.sx[i] + dx * (dist - back), this.sy[i] + dy * (dist - back), this.ssize[i] * (1 + 0.25 * e));
+        this.stamp(img, this.sx[i] + dx * (dist - back), this.sy[i] + dy * (dist - back), sc * (1 + 0.25 * e));
       }
     }
     // Sparks.

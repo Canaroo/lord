@@ -19,7 +19,7 @@ The highway has 12 narrow lanes; notes cover a few of them, and a thumb near a n
 | **Tap** | a cyan bar | Touch it as it reaches the line. |
 | **Critical** | a gold bar | The same, worth 1.5× with a little more leeway. |
 | **Hold** | a purple bar with a ribbon behind it | Touch and keep your thumb on the ribbon, following it when it slides. Ticks along it score while you're on. Letting go early only loses the rest. |
-| **Flick** | a pink bar with a chevron and big arrows streaming off it | Touch and swipe the way the arrows stream: up takes any direction; left or right want that way. Some holds end in a flick. |
+| **Flick** | a pink bar with an arrow gliding off it: straight up, diagonally up-left or diagonally up-right | Touch and swipe the way the arrow points: up takes any direction; a diagonal wants a swipe leaning that way (straight up won't do). Some holds end in a flick. |
 | **Trace** | a thin green bar with a diamond | Just have a thumb there as it passes. No tap needed. |
 
 Notes on the same beat are joined by a bar: hit them together with both thumbs.
@@ -33,7 +33,8 @@ Notes on the same beat are joined by a bar: hit them together with both thumbs.
 | MISS | | 0 | breaks, costs life |
 
 Every 100 combo adds 1% to every note's score, up to +10%. Life starts at 1,000 (a MISS costs 80,
-a BAD 40). If it runs out the score stops counting but the song plays on, and a **RETRY** chip lets
+a BAD 40) and every PERFECT note heals 2, GREAT 1, so longer songs give more room: about 20 misses
+spread through a 2-minute song, about 55 through a 10-minute one. If it runs out the score stops counting but the song plays on, and a **RETRY** chip lets
 you start again at once. FAST/LATE under each judgement tells you which way you're off; after a song
 the results show the totals and suggest an offset if you lean one way.
 
@@ -150,12 +151,16 @@ Pushes to the default branch deploy to GitHub Pages through `.github/workflows/p
 
 ## Versions
 
+- **2.2.0**: player feedback: thicker notes (sized to the lanes, closer to the reference game),
+  flick arrows that point clearly straight up, diagonally up-left or diagonally up-right, notes
+  drawn one display frame ahead so they meet the line exactly when the beat is heard, and life
+  that heals on good hits so the room for mistakes grows with the song's length.
 - **2.1.0**: polish: bigger flick arrows that stream the way to flick, clearer and louder hit sounds,
   hit bursts graded by judgement, glowing held notes, a beat pulse on the line, a live AP/FC badge,
   a rolling score, smoother judgement and combo animations, screen transitions, a song carousel
   that follows your finger, results that count up and stamp the grade, and vibration on hits.
 - **2.0.0**: rebuilt from scratch as a landscape phone game: 12-lane perspective highway, taps,
-  criticals, sliding holds with ticks, flicks (any way, left, right), traces, chords; five
+  criticals, sliding holds with ticks, flicks (any way, diagonal left, diagonal right), traces, chords; five
   difficulties per song with levels; audio-clock timing with calibration; life with instant retry;
   fever; Note Lab tutorial; offline PWA. Kept: the 27-song pack, MP3 import and world leaderboards.
   Removed: keyboard and controller play, Tiles, Song of the Day, boss battles, live battles,

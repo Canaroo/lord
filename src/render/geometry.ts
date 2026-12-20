@@ -27,6 +27,8 @@ export interface Layout {
   sFar: number;
   laneW: number;
   noteH: number;
+  /** The line's glow band and flares: sized as before notes got thicker. */
+  fxH: number;
   /** Touches above this y are in the sky (ignored). */
   zoneTop: number;
   pause: { x: number; y: number; r: number };
@@ -44,11 +46,20 @@ export function makeLayout(w: number, h: number, dpr: number, insets: Insets): L
   return {
     w, h, dpr, insets, cx, yJ, yF, wJ, K, sFar: S_FAR,
     laneW: wJ / SUBLANES,
-    noteH: Math.max(12, h * 0.05),
+    noteH: noteHeight(wJ / SUBLANES, h),
+    fxH: Math.max(12, h * 0.05),
     zoneTop: yF + (yJ - yF) * 0.3,
     pause: { x: right - 30, y: insets.t + 28, r: 20 },
   };
 }
+
+/**
+ * Note thickness at the line. Measured against the lane, not just the screen: on a wide phone
+ * the lanes are wide, and a note 5% of the screen tall read as a sliver. The reference game's
+ * note is about half a lane tall; ours is a little slimmer (0.42 of a lane, so a 3-lane note is
+ * about 7:1), and never more than 7.5% of the screen.
+ */
+export const noteHeight = (laneW: number, h: number) => Math.max(12, Math.min(h * 0.075, Math.max(h * 0.05, laneW * 0.42)));
 
 /** Scale at depth d. Depths below the line are clamped so the scale stays positive and finite. */
 export const scaleAt = (L: Layout, d: number) => 1 / Math.max(0.35, 1 + L.K * d);

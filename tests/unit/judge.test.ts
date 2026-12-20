@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compile } from '../../src/chart/compile.ts';
-import { Judge, classify, comboBonus, gradeFor, maxScore, WINDOWS, LIFE } from '../../src/game/judge.ts';
+import { Judge, classify, comboBonus, gradeFor, maxScore, WINDOWS, LIFE, flickDirOk } from '../../src/game/judge.ts';
 import { chart, finger } from './helpers.ts';
 
 // beat b is at 1 + b/2 seconds.
@@ -87,6 +87,44 @@ test('flicks: any direction for up, direction matters for left/right', () => {
   j.flick(finger(3, 6), at(2) + 0.03, -1, 0);
   assert.equal(c.result, 'great', 'wrong way caps at GREAT');
   assert.ok(c.wrongDir);
+});
+
+test('good hits heal, so a longer song gives more room for mistakes', () => {
+  // One miss, then perfect play: the gauge climbs back, never past full.
+  const notes = Array.from({ length: 50 }, (_, i) => ({ type: 'tap' as const, beat: i / 2, lane: 0, width: 2 }));
+  const j = new Judge(compile(chart(notes)));
+  j.update(at(0) + 0.2, []);
+  assert.equal(j.stats.life, LIFE.start - LIFE.miss);
+  for (let i = 1; i < 30; i++) j.tap(finger(i, 1), at(i / 2));
+  assert.equal(j.stats.life, LIFE.start - LIFE.miss + 29 * LIFE.healPerfect);
+  for (let i = 30; i < 50; i++) j.tap(finger(i, 1), at(i / 2));
+  assert.equal(j.stats.life, LIFE.max, 'capped at full');
+  // Survivable misses spread evenly through perfect play, short vs long chart.
+  const survives = (n: number, m: number) => {
+    let life = LIFE.start;
+    for (let i = 0; i < n; i++) {
+      if (Math.floor(((i + 1) * m) / n) > Math.floor((i * m) / n)) life -= LIFE.miss;
+      else life = Math.min(LIFE.max, life + LIFE.healPerfect);
+      if (life <= 0) return false;
+    }
+    return true;
+  };
+  const most = (n: number) => { let m = 0; while (survives(n, m + 1)) m++; return m; };
+  const short = most(300), long = most(1800);
+  assert.ok(short >= 15 && short <= 25, `2-minute chart: ${short}`);
+  assert.ok(long >= 45 && long <= 65, `10-minute chart: ${long}`);
+});
+
+test('diagonal flicks: within the cone and leaning the arrow\'s way', () => {
+  // Screen y points down: -vy is up.
+  const deg = (a: number) => [Math.sin((a * Math.PI) / 180), -Math.cos((a * Math.PI) / 180)] as const;
+  for (const a of [-40, -15, -70, -90]) assert.ok(flickDirOk('left', ...deg(a)), `left takes ${a}°`);
+  for (const a of [40, 15, 70, 90]) assert.ok(flickDirOk('right', ...deg(a)), `right takes ${a}°`);
+  assert.ok(!flickDirOk('left', ...deg(0)), 'straight up is not a diagonal');
+  assert.ok(!flickDirOk('left', ...deg(30)), 'the other side');
+  assert.ok(!flickDirOk('right', ...deg(-30)));
+  assert.ok(!flickDirOk('left', ...deg(-135)), 'down and left');
+  for (const a of [0, 60, -90, 180]) assert.ok(flickDirOk('up', ...deg(a)), 'up takes anything');
 });
 
 test('sliding into a flick with a finger already down', () => {

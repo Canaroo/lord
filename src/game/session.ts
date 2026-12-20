@@ -78,6 +78,13 @@ export class Session {
   private finishT: number;
   /** For tests and the debug hook: the song time of the last frame. */
   frameT = -Infinity;
+  /**
+   * How far ahead of the frame's time the notes are drawn, seconds: one display frame. A frame
+   * started at rAF time ts reaches the screen about a frame later, so drawing it for ts would
+   * show every note a frame behind the music it's judged against.
+   */
+  displayLead = 1 / 60;
+  private lastTs = 0;
 
   constructor(o: SessionOptions) {
     this.o = o;
@@ -240,6 +247,10 @@ export class Session {
     this.raf = requestAnimationFrame(this.frame);
     const perf = performance.now();
     const c = this.o.compiled;
+    // The frame interval, smoothed (60, 90 or 120 Hz screens; ignores stalls and duplicates).
+    const gap = ts - this.lastTs;
+    if (this.lastTs && gap > 4 && gap < 50) this.displayLead += (gap / 1000 - this.displayLead) * 0.05;
+    this.lastTs = ts;
     let t: number;
     if (this.paused) t = this.pausedT;
     else {
@@ -257,6 +268,8 @@ export class Session {
       this.judge.update(t, this.fingerList);
     }
     this.frameT = t;
+    // Notes, beat pulse and holds are drawn for when this frame is seen; judging stays at t.
+    const tv = this.paused ? t : t + this.displayLead;
 
     // Fever: in a chorus with a combo going, or a long combo anywhere.
     const s = this.judge.stats;
@@ -267,11 +280,11 @@ export class Session {
     this.fingerViews.length = 0;
     for (const tr of this.fingers.values()) this.fingerViews.push({ x: tr.x, y: tr.y, lane: laneAtX(this.layout, tr.x) });
     let cue: string | null = null;
-    for (const q of c.cues) if (t >= q.t - 0.4 && t < q.t + 2.2) cue = q.text;
+    for (const q of c.cues) if (tv >= q.t - 0.4 && tv < q.t + 2.2) cue = q.text;
     const countdown = !this.paused && t < this.resumeUntil ? Math.max(1, Math.ceil((this.resumeUntil - t) / (REWIND / 3))) : null;
     const st = this.o.settings;
     this.o.renderer.draw({
-      c, t, travel: this.travel, beat: c.tempo.beat(t), fingers: this.fingerViews, stats: s, maxScore: this.max,
+      c, t: tv, travel: this.travel, beat: c.tempo.beat(tv), fingers: this.fingerViews, stats: s, maxScore: this.max,
       fever: this.fever, chordLines: st.chordLines, apIndicator: st.apIndicator, feverFx: st.fever,
       title: this.o.title, label: this.o.label, progress: c.lastT > 0 ? t / c.lastT : 0,
       countdown, cue: cue || (t < (c.objs[0]?.t ?? 0) - 0.3 && t > -3 && !this.o.practice ? 'READY' : null), paused: this.paused,
