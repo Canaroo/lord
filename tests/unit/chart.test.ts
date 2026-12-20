@@ -63,9 +63,11 @@ test('Master charts use every technique; Hard and up have holds', () => {
     const types = new Set(pack.charts.master!.notes.map((n) => n.type));
     if (['tap', 'flick', 'trace', 'hold'].every((t) => types.has(t as never))) all++;
     assert.ok(pack.charts.master!.notes.some((n) => n.critical), `${f} criticals`);
-    for (const d of ['hard', 'expert', 'master', 'overdrive'] as const) {
-      assert.ok(pack.charts[d]!.notes.filter((n) => n.type === 'hold').length >= 8, `${f} ${d} holds`);
+    // Holds only where a sound rings (R14), so a song of short hits has few; but every one has some.
+    for (const d of ['hard', 'expert', 'master'] as const) {
+      assert.ok(pack.charts[d]!.notes.filter((n) => n.type === 'hold').length >= 2, `${f} ${d} holds`);
     }
+    assert.ok(pack.charts.overdrive!.notes.filter((n) => n.type === 'hold').length >= 6, `${f} overdrive holds`);
   }
   assert.ok(all >= files.length * 0.8, `${all}/${files.length} Master charts use every note type`);
 });

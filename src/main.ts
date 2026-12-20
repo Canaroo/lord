@@ -1,4 +1,5 @@
 /** Boot: layout, renderer, touch tracking, the app, the service worker. */
+import { BeatAnalyzer } from './analysis/analyzer.js';
 import { compile, holdSpan } from './chart/compile.ts';
 import * as Audio from './engine/audio.ts';
 import { PointerTracker } from './engine/input.ts';
@@ -69,7 +70,7 @@ async function boot() {
   }
   // For the browser tests (and curious players): a peek inside.
   (window as unknown as Record<string, unknown>).__bf = {
-    version: VERSION, app, renderer, tracker, Audio, compile, holdSpan, laneAtX, yAt, xAt, chartsFor, SongPack,
+    version: VERSION, app, renderer, tracker, Audio, compile, holdSpan, laneAtX, yAt, xAt, chartsFor, SongPack, BeatAnalyzer,
     get session() { return app.session; },
     get layout() { return renderer.L; },
   };

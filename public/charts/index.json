@@ -18,11 +18,11 @@
    },
    "notes": {
     "easy": 88,
-    "normal": 109,
-    "hard": 106,
-    "expert": 130,
-    "master": 151,
-    "overdrive": 189
+    "normal": 106,
+    "hard": 105,
+    "expert": 125,
+    "master": 158,
+    "overdrive": 186
    }
   },
   {
@@ -35,19 +35,19 @@
    "duration": 58.4,
    "levels": {
     "easy": 9,
-    "normal": 13,
-    "hard": 17,
-    "expert": 23,
+    "normal": 12,
+    "hard": 18,
+    "expert": 24,
     "master": 29,
-    "overdrive": 33
+    "overdrive": 34
    },
    "notes": {
     "easy": 91,
-    "normal": 109,
-    "hard": 125,
-    "expert": 168,
-    "master": 248,
-    "overdrive": 261
+    "normal": 104,
+    "hard": 126,
+    "expert": 202,
+    "master": 267,
+    "overdrive": 300
    }
   },
   {
@@ -59,8 +59,8 @@
    "bpm": 168,
    "duration": 54.9,
    "levels": {
-    "easy": 7,
-    "normal": 13,
+    "easy": 8,
+    "normal": 14,
     "hard": 22,
     "expert": 25,
     "master": 31,
@@ -68,11 +68,11 @@
    },
    "notes": {
     "easy": 72,
-    "normal": 138,
-    "hard": 227,
-    "expert": 242,
-    "master": 285,
-    "overdrive": 376
+    "normal": 139,
+    "hard": 229,
+    "expert": 267,
+    "master": 353,
+    "overdrive": 403
    }
   },
   {
@@ -84,20 +84,20 @@
    "bpm": 112,
    "duration": 97.8,
    "levels": {
-    "easy": 9,
+    "easy": 8,
     "normal": 12,
-    "hard": 16,
+    "hard": 17,
     "expert": 22,
     "master": 27,
     "overdrive": 32
    },
    "notes": {
     "easy": 163,
-    "normal": 169,
-    "hard": 187,
-    "expert": 253,
-    "master": 275,
-    "overdrive": 314
+    "normal": 163,
+    "hard": 185,
+    "expert": 233,
+    "master": 285,
+    "overdrive": 304
    }
   },
   {
@@ -110,19 +110,19 @@
    "duration": 93.9,
    "levels": {
     "easy": 9,
-    "normal": 13,
-    "hard": 18,
+    "normal": 14,
+    "hard": 17,
     "expert": 24,
     "master": 29,
-    "overdrive": 34
+    "overdrive": 35
    },
    "notes": {
     "easy": 157,
-    "normal": 223,
-    "hard": 235,
-    "expert": 306,
-    "master": 445,
-    "overdrive": 521
+    "normal": 222,
+    "hard": 234,
+    "expert": 343,
+    "master": 501,
+    "overdrive": 615
    }
   },
   {
@@ -135,8 +135,8 @@
    "duration": 92.8,
    "levels": {
     "easy": 8,
-    "normal": 14,
-    "hard": 21,
+    "normal": 15,
+    "hard": 22,
     "expert": 25,
     "master": 31,
     "overdrive": 37
@@ -144,10 +144,10 @@
    "notes": {
     "easy": 133,
     "normal": 237,
-    "hard": 413,
-    "expert": 421,
-    "master": 595,
-    "overdrive": 727
+    "hard": 430,
+    "expert": 475,
+    "master": 653,
+    "overdrive": 814
    }
   },
   {
@@ -160,7 +160,7 @@
    "duration": 95.8,
    "levels": {
     "easy": 8,
-    "normal": 12,
+    "normal": 13,
     "hard": 16,
     "expert": 22,
     "master": 27,
@@ -168,11 +168,11 @@
    },
    "notes": {
     "easy": 148,
-    "normal": 190,
-    "hard": 190,
-    "expert": 226,
-    "master": 235,
-    "overdrive": 312
+    "normal": 185,
+    "hard": 185,
+    "expert": 185,
+    "master": 194,
+    "overdrive": 258
    }
   },
   {
@@ -184,20 +184,20 @@
    "bpm": 128,
    "duration": 93.5,
    "levels": {
-    "easy": 8,
-    "normal": 12,
-    "hard": 19,
+    "easy": 9,
+    "normal": 13,
+    "hard": 20,
     "expert": 25,
-    "master": 28,
-    "overdrive": 34
+    "master": 29,
+    "overdrive": 35
    },
    "notes": {
     "easy": 143,
-    "normal": 181,
-    "hard": 293,
-    "expert": 351,
-    "master": 378,
-    "overdrive": 528
+    "normal": 176,
+    "hard": 299,
+    "expert": 327,
+    "master": 361,
+    "overdrive": 511
    }
   },
   {
@@ -210,7 +210,7 @@
    "duration": 93.5,
    "levels": {
     "easy": 8,
-    "normal": 13,
+    "normal": 14,
     "hard": 22,
     "expert": 28,
     "master": 31,
@@ -218,11 +218,11 @@
    },
    "notes": {
     "easy": 129,
-    "normal": 228,
-    "hard": 421,
-    "expert": 548,
-    "master": 575,
-    "overdrive": 749
+    "normal": 239,
+    "hard": 446,
+    "expert": 596,
+    "master": 613,
+    "overdrive": 752
    }
   },
   {
@@ -235,7 +235,7 @@
    "duration": 91.5,
    "levels": {
     "easy": 8,
-    "normal": 12,
+    "normal": 13,
     "hard": 17,
     "expert": 22,
     "master": 28,
@@ -243,11 +243,11 @@
    },
    "notes": {
     "easy": 131,
-    "normal": 171,
-    "hard": 203,
-    "expert": 253,
-    "master": 336,
-    "overdrive": 353
+    "normal": 167,
+    "hard": 197,
+    "expert": 228,
+    "master": 313,
+    "overdrive": 329
    }
   },
   {
@@ -260,19 +260,19 @@
    "duration": 85.6,
    "levels": {
     "easy": 7,
-    "normal": 12,
+    "normal": 13,
     "hard": 21,
-    "expert": 27,
-    "master": 30,
+    "expert": 28,
+    "master": 29,
     "overdrive": 35
    },
    "notes": {
     "easy": 103,
-    "normal": 191,
-    "hard": 346,
-    "expert": 445,
-    "master": 472,
-    "overdrive": 571
+    "normal": 189,
+    "hard": 352,
+    "expert": 478,
+    "master": 456,
+    "overdrive": 566
    }
   },
   {
@@ -285,19 +285,19 @@
    "duration": 92.8,
    "levels": {
     "easy": 8,
-    "normal": 13,
+    "normal": 14,
     "hard": 22,
     "expert": 25,
-    "master": 31,
+    "master": 32,
     "overdrive": 36
    },
    "notes": {
     "easy": 132,
-    "normal": 250,
-    "hard": 412,
-    "expert": 423,
-    "master": 611,
-    "overdrive": 752
+    "normal": 252,
+    "hard": 417,
+    "expert": 452,
+    "master": 646,
+    "overdrive": 755
    }
   },
   {
@@ -309,7 +309,7 @@
    "bpm": 108,
    "duration": 96.8,
    "levels": {
-    "easy": 9,
+    "easy": 8,
     "normal": 13,
     "hard": 17,
     "expert": 22,
@@ -318,11 +318,11 @@
    },
    "notes": {
     "easy": 147,
-    "normal": 177,
-    "hard": 180,
-    "expert": 221,
-    "master": 231,
-    "overdrive": 298
+    "normal": 175,
+    "hard": 175,
+    "expert": 178,
+    "master": 201,
+    "overdrive": 235
    }
   },
   {
@@ -336,18 +336,18 @@
    "levels": {
     "easy": 9,
     "normal": 13,
-    "hard": 17,
-    "expert": 24,
-    "master": 29,
+    "hard": 18,
+    "expert": 23,
+    "master": 28,
     "overdrive": 33
    },
    "notes": {
     "easy": 155,
-    "normal": 182,
-    "hard": 217,
-    "expert": 341,
-    "master": 392,
-    "overdrive": 432
+    "normal": 176,
+    "hard": 219,
+    "expert": 280,
+    "master": 367,
+    "overdrive": 417
    }
   },
   {
@@ -368,11 +368,11 @@
    },
    "notes": {
     "easy": 133,
-    "normal": 236,
-    "hard": 414,
-    "expert": 429,
-    "master": 601,
-    "overdrive": 722
+    "normal": 237,
+    "hard": 430,
+    "expert": 467,
+    "master": 643,
+    "overdrive": 751
    }
   },
   {
@@ -384,7 +384,7 @@
    "bpm": 112,
    "duration": 93.5,
    "levels": {
-    "easy": 9,
+    "easy": 8,
     "normal": 12,
     "hard": 17,
     "expert": 22,
@@ -393,11 +393,11 @@
    },
    "notes": {
     "easy": 165,
-    "normal": 171,
-    "hard": 194,
-    "expert": 239,
-    "master": 280,
-    "overdrive": 308
+    "normal": 168,
+    "hard": 190,
+    "expert": 228,
+    "master": 273,
+    "overdrive": 326
    }
   },
   {
@@ -414,15 +414,15 @@
     "hard": 17,
     "expert": 24,
     "master": 29,
-    "overdrive": 33
+    "overdrive": 34
    },
    "notes": {
     "easy": 161,
-    "normal": 216,
-    "hard": 225,
-    "expert": 321,
-    "master": 424,
-    "overdrive": 443
+    "normal": 215,
+    "hard": 224,
+    "expert": 360,
+    "master": 485,
+    "overdrive": 563
    }
   },
   {
@@ -435,19 +435,19 @@
    "duration": 92.8,
    "levels": {
     "easy": 8,
-    "normal": 13,
-    "hard": 21,
+    "normal": 14,
+    "hard": 22,
     "expert": 25,
-    "master": 31,
-    "overdrive": 36
+    "master": 32,
+    "overdrive": 37
    },
    "notes": {
     "easy": 133,
     "normal": 253,
-    "hard": 410,
-    "expert": 433,
-    "master": 616,
-    "overdrive": 763
+    "hard": 426,
+    "expert": 459,
+    "master": 663,
+    "overdrive": 861
    }
   },
   {
@@ -459,20 +459,20 @@
    "bpm": 112,
    "duration": 93.5,
    "levels": {
-    "easy": 9,
+    "easy": 8,
     "normal": 12,
     "hard": 18,
     "expert": 23,
-    "master": 28,
+    "master": 27,
     "overdrive": 32
    },
    "notes": {
     "easy": 152,
-    "normal": 160,
-    "hard": 229,
-    "expert": 257,
-    "master": 358,
-    "overdrive": 354
+    "normal": 157,
+    "hard": 227,
+    "expert": 252,
+    "master": 349,
+    "overdrive": 361
    }
   },
   {
@@ -486,18 +486,18 @@
    "levels": {
     "easy": 9,
     "normal": 13,
-    "hard": 19,
+    "hard": 20,
     "expert": 24,
     "master": 30,
     "overdrive": 35
    },
    "notes": {
     "easy": 156,
-    "normal": 210,
-    "hard": 306,
-    "expert": 354,
-    "master": 542,
-    "overdrive": 587
+    "normal": 207,
+    "hard": 304,
+    "expert": 363,
+    "master": 565,
+    "overdrive": 634
    }
   },
   {
@@ -519,10 +519,10 @@
    "notes": {
     "easy": 132,
     "normal": 251,
-    "hard": 412,
-    "expert": 383,
-    "master": 749,
-    "overdrive": 785
+    "hard": 416,
+    "expert": 444,
+    "master": 849,
+    "overdrive": 830
    }
   },
   {
@@ -535,7 +535,7 @@
    "duration": 96.2,
    "levels": {
     "easy": 8,
-    "normal": 12,
+    "normal": 11,
     "hard": 17,
     "expert": 22,
     "master": 27,
@@ -543,11 +543,11 @@
    },
    "notes": {
     "easy": 137,
-    "normal": 169,
-    "hard": 187,
-    "expert": 209,
-    "master": 232,
-    "overdrive": 277
+    "normal": 167,
+    "hard": 183,
+    "expert": 183,
+    "master": 219,
+    "overdrive": 240
    }
   },
   {
@@ -561,18 +561,18 @@
    "levels": {
     "easy": 9,
     "normal": 13,
-    "hard": 19,
-    "expert": 25,
+    "hard": 20,
+    "expert": 24,
     "master": 29,
-    "overdrive": 36
+    "overdrive": 35
    },
    "notes": {
     "easy": 149,
-    "normal": 204,
-    "hard": 309,
-    "expert": 370,
-    "master": 470,
-    "overdrive": 660
+    "normal": 203,
+    "hard": 320,
+    "expert": 360,
+    "master": 486,
+    "overdrive": 595
    }
   },
   {
@@ -588,16 +588,16 @@
     "normal": 12,
     "hard": 20,
     "expert": 25,
-    "master": 29,
+    "master": 30,
     "overdrive": 35
    },
    "notes": {
     "easy": 136,
-    "normal": 188,
-    "hard": 328,
-    "expert": 381,
-    "master": 500,
-    "overdrive": 622
+    "normal": 186,
+    "hard": 343,
+    "expert": 454,
+    "master": 544,
+    "overdrive": 655
    }
   },
   {
@@ -609,7 +609,7 @@
    "bpm": 112,
    "duration": 97.8,
    "levels": {
-    "easy": 9,
+    "easy": 8,
     "normal": 12,
     "hard": 18,
     "expert": 22,
@@ -618,11 +618,11 @@
    },
    "notes": {
     "easy": 158,
-    "normal": 164,
-    "hard": 222,
-    "expert": 268,
-    "master": 286,
-    "overdrive": 349
+    "normal": 158,
+    "hard": 216,
+    "expert": 215,
+    "master": 229,
+    "overdrive": 275
    }
   },
   {
@@ -636,18 +636,18 @@
    "levels": {
     "easy": 9,
     "normal": 13,
-    "hard": 20,
-    "expert": 26,
+    "hard": 21,
+    "expert": 24,
     "master": 29,
     "overdrive": 35
    },
    "notes": {
     "easy": 148,
-    "normal": 199,
-    "hard": 312,
-    "expert": 386,
-    "master": 406,
-    "overdrive": 572
+    "normal": 194,
+    "hard": 308,
+    "expert": 329,
+    "master": 424,
+    "overdrive": 538
    }
   },
   {
@@ -663,16 +663,16 @@
     "normal": 14,
     "hard": 21,
     "expert": 27,
-    "master": 31,
-    "overdrive": 37
+    "master": 33,
+    "overdrive": 38
    },
    "notes": {
-    "easy": 150,
+    "easy": 151,
     "normal": 242,
-    "hard": 296,
-    "expert": 461,
-    "master": 566,
-    "overdrive": 708
+    "hard": 307,
+    "expert": 473,
+    "master": 657,
+    "overdrive": 759
    }
   }
  ]
