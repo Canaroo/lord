@@ -28,19 +28,19 @@ export function settingsHtml(keys: SettingKey[], s: Settings): string {
     if (key === 'speed') {
       return `<div class="row slider-row" data-key="speed"><label>Note speed<small>How fast notes come down the highway</small></label>
         <div class="stepper"><button data-step="-0.1" aria-label="Slower">−</button><span class="val">${value(key, s)}</span><button data-step="0.1" aria-label="Faster">+</button></div>
-        <input type="range" min="10" max="120" step="1" value="${Math.round(s.speed * 10)}" aria-label="Note speed"></div>`;
+        <div class="slide"><input type="range" min="10" max="120" step="1" value="${Math.round(s.speed * 10)}" aria-label="Note speed"></div></div>`;
     }
     if (key === 'offsetMs') {
       return `<div class="row slider-row" data-key="offsetMs"><label>Timing offset<small>Hits feel late? Raise it. Early? Lower it.</small></label>
         <div class="stepper"><button data-step="-1" aria-label="Earlier">−</button><span class="val">${value(key, s)}</span><button data-step="1" aria-label="Later">+</button></div>
-        <input type="range" min="-200" max="200" step="1" value="${s.offsetMs}" aria-label="Timing offset"></div>`;
+        <div class="slide"><input type="range" min="-200" max="200" step="1" value="${s.offsetMs}" aria-label="Timing offset"></div></div>`;
     }
     if (key === 'music' || key === 'sfx' || key === 'bgDim') {
       const label = key === 'music' ? 'Music volume' : key === 'sfx' ? 'Hit sounds' : 'Background dim';
       const hint = key === 'sfx' ? '<small>Kept quiet so they don\'t cover the music</small>'
         : key === 'bgDim' ? '<small>Darkens the stage behind the highway so notes stand out</small>' : '';
       return `<div class="row slider-row" data-key="${key}"><label>${label}${hint}</label><span class="val">${value(key, s)}</span>
-        <input type="range" min="0" max="100" step="1" value="${Math.round(s[key] * 100)}" aria-label="${label}"></div>`;
+        <div class="slide"><input type="range" min="0" max="100" step="1" value="${Math.round(s[key] * 100)}" aria-label="${label}"></div></div>`;
     }
     if (key === 'quality') {
       const opt = (q: string, l: string) => `<button data-q="${q}" class="${s.quality === q ? 'on' : ''}">${l}</button>`;
@@ -57,8 +57,58 @@ export function settingsHtml(keys: SettingKey[], s: Settings): string {
   }).join('');
 }
 
+/**
+ * Sliders move only on a deliberate sideways drag, so scrolling a settings list with a thumb
+ * never changes one by accident. The native input doesn't take touches at all: a touch on a
+ * slider that goes up or down first is left to the scroll; one that goes sideways first (8 px,
+ * clearly more across than up) grabs the slider and moves it from where it was, by how far the
+ * finger travels, without jumping to the finger. A tap does nothing (the − / + buttons step).
+ */
+function bindSlides(root: HTMLElement): void {
+  root.addEventListener('pointerdown', (e) => {
+    const box = (e.target as HTMLElement).closest<HTMLElement>('.slide');
+    if (!box || !root.contains(box)) return;
+    const input = box.querySelector<HTMLInputElement>('input[type=range]');
+    if (!input) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    const min = Number(input.min), max = Number(input.max), step = Number(input.step) || 1;
+    const v0 = Number(input.value);
+    const width = Math.max(40, box.getBoundingClientRect().width - 24);
+    let state: 'wait' | 'drag' | 'off' = 'wait';
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId || state === 'off') return;
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (state === 'wait') {
+        if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) { state = 'off'; done(); return; }
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+        state = 'drag';
+        box.classList.add('active');
+        try { box.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
+      }
+      ev.preventDefault();
+      const raw = v0 + (dx / width) * (max - min);
+      const v = Math.max(min, Math.min(max, Math.round(raw / step) * step));
+      if (String(v) !== input.value) {
+        input.value = String(v);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    };
+    const done = () => {
+      box.classList.remove('active');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+    const end = (ev: PointerEvent) => { if (ev.pointerId === e.pointerId) { state = 'off'; done(); } };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  });
+}
+
 /** Wire the controls in `root`: every change calls onChange with the patch. */
 export function bindSettings(root: HTMLElement, get: () => Settings, onChange: (patch: Partial<Settings>) => void): void {
+  bindSlides(root);
   const refresh = () => {
     const s = get();
     for (const row of $$('[data-key]', root)) {

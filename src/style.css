@@ -357,7 +357,12 @@ input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 24p
 input[type='range']::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--cyan), var(--pink)); }
 input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 0; }
 .slider-row { flex-wrap: wrap; }
-.slider-row input { flex-basis: 100%; }
+/* Sliders take a deliberate sideways drag only (see bindSlides): the input itself ignores touches,
+   and the strip lets vertical swipes scroll the list. */
+.slide { flex-basis: 100%; touch-action: pan-y; padding: 2px 0; }
+.slide input[type='range'] { pointer-events: none; display: block; }
+.slide.active input[type='range']::-webkit-slider-thumb { transform: scale(1.25); box-shadow: 0 0 16px var(--pink), 0 0 0 4px rgba(255, 79, 184, 0.35); }
+.slide.active input[type='range']::-moz-range-thumb { transform: scale(1.25); box-shadow: 0 0 16px var(--pink); }
 .toggle { width: 52px; height: 30px; border-radius: 15px; background: rgba(80, 70, 110, 0.7); position: relative; border: 1px solid var(--line); flex: none; }
 .toggle::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #ccc; transition: left 0.15s; }
 .toggle.on { background: var(--pink); box-shadow: 0 0 10px rgba(255, 79, 184, 0.6); }
