@@ -8,7 +8,7 @@
  * hears about any state change through onState().
  */
 
-export type SfxName = 'tap' | 'great' | 'good' | 'critical' | 'flick' | 'trace' | 'tick' | 'release' | 'click' | 'clickHi';
+export type SfxName = 'tap' | 'great' | 'good' | 'critical' | 'flick' | 'trace' | 'tick' | 'release' | 'click' | 'clickHi' | 'uiTick' | 'uiPick' | 'uiBack';
 
 let ctx: AudioContext | null = null;
 let music: GainNode | null = null;
@@ -229,6 +229,10 @@ async function buildSfx(sampleRate: number): Promise<void> {
     ['release', 0.75, make(0.1, (c) => { tone(c, 'triangle', 900, 1600, 0.6, 0.07); tone(c, 'sine', 1800, 3000, 0.2, 0.05); })],
     ['click', 0.6, make(0.05, (c) => { tone(c, 'square', 1000, 1000, 0.25, 0.03); })],
     ['clickHi', 0.75, make(0.05, (c) => { tone(c, 'square', 1500, 1500, 0.3, 0.03); })],
+    // Menus: a soft glassy tick for swipes, a rising two-note chime for picks, a falling one for back.
+    ['uiTick', 0.35, make(0.04, (c) => { tone(c, 'sine', 2600, 2400, 0.5, 0.022); })],
+    ['uiPick', 0.45, make(0.16, (c) => { tone(c, 'sine', 1320, 1320, 0.5, 0.06); tone(c, 'sine', 1980, 1980, 0.45, 0.12); })],
+    ['uiBack', 0.4, make(0.12, (c) => { tone(c, 'sine', 1760, 1760, 0.45, 0.05); tone(c, 'sine', 1175, 1175, 0.4, 0.09); })],
   ];
   // Normalise each to its own peak level: loud enough to cut through the music, balanced between them.
   for (const [name, level, job] of jobs) {

@@ -61,18 +61,22 @@ New here? **Note Lab** (first in the list) shows every note type in 45 seconds.
 
 ## Setup and options
 
-On the song screen, the **SPEED** button opens a quick drawer (note speed, timing offset,
-calibration). The ⚙ button opens all the options:
+On the song screen, the **SPEED** button slides up a quick settings sheet (note speed, timing
+offset, background dim, volumes, mirror, chord lines, FAST/LATE, calibration). The gear button opens
+all the options:
 
 - **Note speed** 1.0–12.0 in 0.1 steps. Higher is faster and less cluttered.
 - **Timing offset** −200 to +200 ms in 1 ms steps. **CALIBRATE TIMING** plays clicks: tap along and
   it suggests the offset for your phone and headphones (Bluetooth needs a lot more than wired).
 - **Volumes** for music and hit sounds. Each judgement and note type has its own sound (PERFECT bright, GREAT softer, GOOD a thud; flicks swish, criticals ring).
-- **Vibrate on hits** (Android phones; iPhone browsers can't vibrate).
+- **Background dim** 0–100% (default 55%): darkens the stage behind the highway so notes stand out.
+- **Mirror**: flips every chart left to right (diagonal flicks swap sides too).
+- **Menu sounds**: soft clicks on swipes and picks (on by default).
+- **Vibration** on hits and menu picks (Android phones; iPhone browsers can't vibrate; off by default).
 - **Chord lines, FAST/LATE text, ALL PERFECT glow, fever effects** on or off.
 - **Quality**: SHARP, BALANCED or LIGHT, for older phones or to save battery.
 
-Pausing (the ⏸ button, locking the phone, switching apps or turning it upright) stops the song;
+Pausing (the pause key at the top right, locking the phone, switching apps or turning it upright) stops the song;
 **RESUME** counts you back in from a moment earlier, in sync. Speed and offset can be changed on
 the pause screen too.
 
@@ -164,6 +168,17 @@ Pushes to the default branch deploy to GitHub Pages through `.github/workflows/p
 
 ## Versions
 
+- **2.6.0**: a look-and-feel pass (no changes to judging, scoring or charts; the style sheet is
+  [docs/STYLE.md](docs/STYLE.md)). Glossy bevelled notes that differ by shape as well as colour,
+  a dimmable stage behind a glassy highway with beat lines running down it, lane beams while a
+  thumb is down, PERFECT / GREAT / GOOD hits that look different, living hold ribbons and flick
+  slashes. The combo moved beside the highway and the judgement sits beneath the notes, so nothing
+  covers what's coming. New HUD: segmented life bar, progress line, tabular score with a C/B/A/S
+  gauge and a smaller pause key. Fever adds rim light and embers at the sides. A title banner and
+  countdown bar before the first note. Song select gets a generated jacket for every song, a
+  backdrop that follows the selected song, angled difficulty keys with AP/FC gems and a slide-up
+  quick settings sheet; results get a rank slam, judgement bars and a NEXT button. Menu sounds,
+  Background Dim and Mirror options.
 - **2.5.0**: player feedback, round 4 (see [docs/FEEDBACK.md](docs/FEEDBACK.md)): every note has a
   reason in the music. Holds last exactly as long as their sound rings, timed releases only where
   the sound stops cleanly, crossings only on long held notes with no loud hit under them, and gold

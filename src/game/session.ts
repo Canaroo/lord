@@ -52,7 +52,8 @@ export interface SessionOptions {
 }
 
 const REWIND = 1.5;
-const LEAD_MIN = 2.2;
+/** At least this much lead-in before the first note: room for the title banner. */
+const LEAD_MIN = 2.8;
 
 export class Session {
   readonly o: SessionOptions;
@@ -287,7 +288,7 @@ export class Session {
       c, t: tv, travel: this.travel, beat: c.tempo.beat(tv), fingers: this.fingerViews, stats: s, maxScore: this.max,
       fever: this.fever, chordLines: st.chordLines, apIndicator: st.apIndicator, feverFx: st.fever,
       title: this.o.title, label: this.o.label, progress: c.lastT > 0 ? t / c.lastT : 0,
-      countdown, cue: cue || (t < (c.objs[0]?.t ?? 0) - 0.3 && t > -3 && !this.o.practice ? 'READY' : null), paused: this.paused,
+      countdown, cue, paused: this.paused, bgDim: st.bgDim, intro: !this.o.practice,
     });
 
     if (!this.paused && !this.finished && t >= this.finishT && (this.judge.done || t > this.finishT + 1)) this.finish();

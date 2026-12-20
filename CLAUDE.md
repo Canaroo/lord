@@ -25,6 +25,8 @@ doubt about whether a change is big, say which sections you ran.
 
 A run that fails must be fixed before pushing, whichever kind it was. Screenshots of every screen
 land in `tests/e2e/shots/` (not committed): look at them after visual changes.
+`E2E_ONLY=shots npm run e2e` (about 2.5 min, never part of the full run) adds 2x screenshots of
+song select, the settings sheet and a Master song mid-chorus; `docs/STYLE.md` is the style sheet.
 
 ## Player feedback
 

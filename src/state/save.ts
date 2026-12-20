@@ -19,6 +19,12 @@ export interface Settings {
   quality: 'high' | 'balanced' | 'battery';
   /** Brief vibration on a miss (Android). */
   haptics: boolean;
+  /** How much the stage behind the highway is darkened while playing, 0–1. */
+  bgDim: number;
+  /** Mirror the charts left to right (diagonal flicks swap sides too). */
+  mirror: boolean;
+  /** Quiet clicks on menu swipes and picks. */
+  uiSounds: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -32,6 +38,9 @@ export const DEFAULT_SETTINGS: Settings = {
   fever: true,
   quality: 'high',
   haptics: false,
+  bgDim: 0.55,
+  mirror: false,
+  uiSounds: true,
 };
 
 export interface Best {
@@ -78,6 +87,10 @@ export function clampSettings(s: Partial<Settings>): Settings {
   out.music = Math.max(0, Math.min(1, Number(out.music)));
   out.sfx = Math.max(0, Math.min(1, Number(out.sfx)));
   if (!['high', 'balanced', 'battery'].includes(out.quality)) out.quality = 'high';
+  const dim = Number(out.bgDim);
+  out.bgDim = Number.isFinite(dim) ? Math.round(Math.max(0, Math.min(1, dim)) * 100) / 100 : DEFAULT_SETTINGS.bgDim;
+  out.mirror = !!out.mirror;
+  out.uiSounds = out.uiSounds !== false;
   return out;
 }
 

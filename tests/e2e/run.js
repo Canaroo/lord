@@ -480,6 +480,49 @@ sections.import = async ({ browser, url }) => {
   await page.context().close();
 };
 
+/**
+ * Showcase screenshots at 2x, for reviewing visual changes (not run by default: E2E_ONLY=shots).
+ * Song select and the quick settings sheet once settled, a Master song mid-chorus played by the
+ * bot (dense notes, Fever, combo, hits), and its results.
+ */
+sections.shots = async ({ browser, url }) => {
+  const ctx = await browser.newContext({ viewport: PHONE, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.goto(url);
+  await page.waitForFunction(() => window.__bf && document.querySelector('[data-role="title"]'));
+  const cdp = await ctx.newCDPSession(page);
+  await enterSelect(page);
+  await page.waitForFunction(() => document.querySelectorAll('.card').length > 20, null, { timeout: 10000 });
+  await page.evaluate(() => { const a = window.__bf.app; a.selKey = 'pack:mountain-king'; a.diff = 'master'; a.select(); });
+  await sleep(1200);
+  await page.screenshot({ path: join(shots, 'show-select.png') });
+  await page.click('[data-act="drawer"]');
+  await sleep(600);
+  await page.screenshot({ path: join(shots, 'show-sheet.png') });
+  await page.click('[data-act="close"]');
+  await sleep(400);
+  await play(page, 'pack:mountain-king', 'master', {});
+  await sleep(1300);
+  await page.screenshot({ path: join(shots, 'show-intro.png') });
+  const fever = await page.evaluate(() => { const c = window.__bf.session.judge.c; return c.fever.length ? c.fever[0].t0 : 20; });
+  const takes = (async () => {
+    const clock = await syncClock(page);
+    for (const [name, t] of [['show-play', 12], ['show-fever', fever + 4], ['show-fever2', fever + 9]]) {
+      const wait = clock.at(t) - nowMs();
+      if (wait > 0) await sleep(wait);
+      await page.screenshot({ path: join(shots, name + '.png') });
+    }
+  })();
+  const botRun = bot(page, cdp);
+  await takes;
+  await page.evaluate(() => { const s = window.__bf.session; s.finishT = Math.min(s.finishT, s.frameT + 0.5); });
+  await botRun.catch(() => {});
+  await page.waitForSelector('.results.done', { timeout: 60000 }).catch(() => {});
+  await sleep(500);
+  await page.screenshot({ path: join(shots, 'show-results.png') });
+  await ctx.close();
+};
+
 // ---- run -------------------------------------------------------------------------------------
 
 const server = await preview({ root, preview: { port: 4174, strictPort: false }, logLevel: 'error' });
@@ -487,7 +530,7 @@ const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 let failed = 0;
 for (const [name, fn] of Object.entries(sections)) {
-  if (ONLY.length && !ONLY.includes(name)) continue;
+  if (ONLY.length ? !ONLY.includes(name) : name === 'shots') continue;
   const t0 = Date.now();
   process.stdout.write(`• ${name}\n`);
   try {

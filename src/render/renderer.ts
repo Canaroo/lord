@@ -18,13 +18,14 @@ import { depthAtY, scaleAt, xAt, yAt } from './geometry.ts';
 export const FONT = '"Orbitron", "Rajdhani", system-ui, sans-serif';
 export const UI_FONT = '"Rajdhani", system-ui, sans-serif';
 
+/** Per note type: [top light, body, glow, shadow]. See docs/STYLE.md. */
 export const COLORS = {
-  tap: ['#9ff8ff', '#19a9ff', '#2bd9ff'],
-  critical: ['#fff6b8', '#ffad14', '#ffd23a'],
+  tap: ['#b8fbff', '#19a9ff', '#2bd9ff', '#0b4f9e'],
+  critical: ['#fff8c8', '#ffad14', '#ffd23a', '#a65400'],
   // Flicks: hot magenta with a white outline, unlike any other note (taps cyan, holds violet).
-  flick: ['#ffd3ec', '#ff0f74', '#ff2a8a'],
-  hold: ['#e2ccff', '#8a4dff', '#b07bff'],
-  trace: ['#c8fff0', '#18cf95', '#5cffc4'],
+  flick: ['#ffd8ee', '#ff0f74', '#ff2a8a', '#8c0040'],
+  hold: ['#eadbff', '#8a4dff', '#b07bff', '#3e1a8a'],
+  trace: ['#d0fff2', '#18cf95', '#5cffc4', '#07664a'],
 } as const;
 type Look = keyof typeof COLORS;
 
@@ -32,6 +33,14 @@ type Look = keyof typeof COLORS;
 const ARROW_MIN = 2.0, ARROW_MAX = 2.8, ARROW_PERIOD = 0.6;
 const JUDGE_TEXT: Record<Judgement, string> = { perfect: 'PERFECT', great: 'GREAT', good: 'GOOD', bad: 'BAD', miss: 'MISS' };
 const JUDGE_COLOR: Record<Judgement, string> = { perfect: '#7ff8ff', great: '#ff8fe0', good: '#7dffb0', bad: '#b08cff', miss: '#9aa0b8' };
+const JUDGEMENTS: Judgement[] = ['perfect', 'great', 'good', 'bad', 'miss'];
+/** Score share needed for each rank (from gradeFor). */
+const RANKS: [string, number][] = [['C', 0.65], ['B', 0.78], ['A', 0.88], ['S', 0.95]];
+/** Particle / flare / ring colours: tap, critical, flick, hold, trace, white, muted (GOOD/BAD). */
+const FX_COLORS = ['#7ff8ff', '#ffd23a', '#ff4fb8', '#b07bff', '#5cffc4', '#ffffff', '#8f86b8'];
+const MUTED = 6;
+/** A damped spring from `from` to 1: the pop on judgements and the combo. */
+const spring = (age: number, from: number, k = 22, w = 26) => 1 + (from - 1) * Math.exp(-age * k) * Math.cos(age * w);
 
 export interface FingerView { x: number; y: number; lane: number }
 
@@ -53,7 +62,16 @@ export interface View {
   countdown: number | null;
   cue: string | null;
   paused: boolean;
+  /** 0–1: how much the stage behind the highway is darkened. */
+  bgDim: number;
+  /** Show the song-title banner and countdown bar before the first note. */
+  intro: boolean;
 }
+
+/** A text sprite: drawn once with its glow, stamped every frame. */
+interface Sprite { img: HTMLCanvasElement; w: number; h: number }
+/** Tabular digits: every digit the same advance, so numbers never jitter. */
+interface Digits { d: HTMLCanvasElement[]; adv: number; h: number }
 
 // ---- small helpers ----------------------------------------------------------------------------
 
@@ -102,7 +120,30 @@ export class Renderer {
   private pvx = new Float32Array(this.P); private pvy = new Float32Array(this.P);
   private plife = new Float32Array(this.P); private pmax = new Float32Array(this.P);
   private psize = new Float32Array(this.P); private pcol = new Uint8Array(this.P);
+  private pgrav = new Float32Array(this.P);
   private pnext = 0;
+  // Pops: a crisp white line that snaps out along the judgement line on a PERFECT.
+  private readonly O = 16;
+  private ox = new Float32Array(this.O); private ow = new Float32Array(this.O); private olife = new Float32Array(this.O);
+  private onext = 0;
+  /** Lane press beams: 1 while a finger is on the sublane, fading after it lifts. */
+  private press = new Float32Array(SUBLANES);
+  private judgeSprites = new Map<string, Sprite>();
+  private tagSprites = new Map<string, Sprite>();
+  private badgeSprites = new Map<string, Sprite>();
+  private comboLabel!: Sprite;
+  private comboLabelAP!: Sprite;
+  private digitsCombo!: Digits;
+  private digitsComboAP!: Digits;
+  private digitsScore!: Digits;
+  private digitsBig!: Digits;
+  private edgeGlow!: HTMLCanvasElement;
+  private edgeGlowFever!: HTMLCanvasElement;
+  private stageShade!: HTMLCanvasElement;
+  private banner: { key: string; img: HTMLCanvasElement | null } = { key: '', img: null };
+  private introTotal = 0;
+  private holdFill: Record<string, CanvasGradient> = {};
+  private comboPos = { x: 0, y: 0, size: 0 };
   private readonly R = 32;
   private rx = new Float32Array(this.R); private ry = new Float32Array(this.R);
   private rw = new Float32Array(this.R); private rlife = new Float32Array(this.R); private rcol = new Uint8Array(this.R);
@@ -122,7 +163,7 @@ export class Renderer {
   private sdir = new Uint8Array(this.S); private slife = new Float32Array(this.S); private scrit = new Uint8Array(this.S); private ssize = new Float32Array(this.S);
   private snext = 0;
   private flares: HTMLCanvasElement[] = [];
-  private popup = { text: '', color: '', at: -9, sub: '', subColor: '', miss: false };
+  private popup = { text: '', at: -9, sub: '', miss: false };
   private comboAt = -9;
   private lastCombo = 0;
   private broken = { value: 0, at: -9 };
@@ -130,6 +171,7 @@ export class Renderer {
   private shownScore = 0;
   private lifeLag = 1000;
   private lifeHitAt = -9;
+  private lifeUpAt = -9;
   private lastLife = 1000;
   private badge = { kind: '', lost: '', lostAt: -9 };
   private lastFrame = 0;
@@ -152,6 +194,172 @@ export class Renderer {
     this.road = this.buildRoad(false);
     this.roadFever = this.buildRoad(true);
     this.buildSprites();
+    this.buildHud();
+    this.banner.key = '';
+  }
+
+  // ---- text sprites (glow baked in once, so no shadowBlur runs during a song) ----
+
+  private textSprite(text: string, font: string, fill: string | CanvasGradient | ((g: CanvasRenderingContext2D, w: number, h: number) => string | CanvasGradient), glow: string, blur: number, rim = 0): Sprite {
+    const k = this.scale;
+    const [, m] = canvas(4, 4);
+    m.font = font;
+    const tw = Math.ceil(m.measureText(text).width);
+    const size = parseFloat(/(\d+(\.\d+)?)px/.exec(font)![1]);
+    const pad = Math.ceil(blur * 1.6 + rim + 3);
+    const w = tw + pad * 2, h = Math.ceil(size * 1.25) + pad * 2;
+    const [c, g] = canvas(w * k, h * k);
+    g.scale(k, k);
+    g.font = font;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const fs = typeof fill === 'function' ? fill(g, w, h) : fill;
+    if (rim) {
+      g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(8,2,24,0.85)';
+      g.lineWidth = rim * 2;
+      g.strokeText(text, w / 2, h / 2 + size * 0.04);
+    }
+    if (blur > 0) {
+      g.shadowColor = glow;
+      g.shadowBlur = blur * k;
+      g.fillStyle = fs;
+      g.fillText(text, w / 2, h / 2 + size * 0.04);
+      g.shadowBlur = 0;
+    }
+    g.fillStyle = fs;
+    g.fillText(text, w / 2, h / 2 + size * 0.04);
+    return { img: c, w, h };
+  }
+
+  private digits(font: string, fill: string, glow: string, blur: number, rim = 0): Digits {
+    const [, m] = canvas(4, 4);
+    m.font = font;
+    let adv = 0;
+    for (let i = 0; i < 10; i++) adv = Math.max(adv, m.measureText(String(i)).width);
+    const d: HTMLCanvasElement[] = [];
+    let h = 0;
+    for (let i = 0; i < 10; i++) {
+      const sp = this.textSprite(String(i), font, fill, glow, blur, rim);
+      d.push(sp.img);
+      h = sp.h;
+    }
+    return { d, adv: Math.ceil(adv), h };
+  }
+
+  /**
+   * Draw a number with tabular digits, centred on y. align: 0 left, 0.5 centre, 1 right.
+   * `pad` left-pads with zeros drawn faintly (the score's unused places).
+   */
+  private number(D: Digits, n: number, x: number, y: number, align: number, scale = 1, pad = 0): number {
+    const g = this.g, k = this.scale;
+    const str = String(Math.max(0, Math.floor(n)));
+    const lead = Math.max(0, pad - str.length);
+    const count = lead + str.length;
+    const adv = D.adv * scale;
+    const total = adv * count;
+    let cx = x - total * align + adv / 2;
+    const base = g.globalAlpha;
+    for (let i = 0; i < count; i++) {
+      const img = D.d[i < lead ? 0 : str.charCodeAt(i - lead) - 48];
+      const w = (img.width / k) * scale, h = (img.height / k) * scale;
+      g.globalAlpha = base * (i < lead ? 0.28 : 1);
+      g.drawImage(img, cx - w / 2, y - h / 2, w, h);
+      cx += adv;
+    }
+    g.globalAlpha = base;
+    return total;
+  }
+
+  private sprite(sp: Sprite, x: number, y: number, scale = 1) {
+    const w = sp.w * scale, h = sp.h * scale;
+    this.g.drawImage(sp.img, x - w / 2, y - h / 2, w, h);
+  }
+
+  private buildHud() {
+    const L = this.L, h = L.h;
+    // Judgements: bright with a glow for the good ones, flat and grey for a MISS.
+    const jSize = Math.round(h * 0.068);
+    for (const j of JUDGEMENTS) {
+      const col = JUDGE_COLOR[j];
+      const font = `900 ${jSize}px ${FONT}`;
+      const fill = j === 'perfect'
+        ? (g: CanvasRenderingContext2D, _w: number, hh: number) => { const gr = g.createLinearGradient(0, hh * 0.3, 0, hh * 0.7); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, '#bff9ff'); gr.addColorStop(1, col); return gr; }
+        : col;
+      this.judgeSprites.set(j, this.textSprite(JUDGE_TEXT[j], font, fill, col, j === 'miss' ? 0 : j === 'perfect' ? 14 : 9, Math.max(1.5, jSize * 0.06)));
+    }
+    const tSize = Math.round(h * 0.032);
+    for (const [t, col] of [['FAST', '#59c8ff'], ['LATE', '#ff9a4a'], ['FLICK', '#ff6ad5']] as const) {
+      this.tagSprites.set(t, this.textSprite(t, `800 ${tSize}px ${FONT}`, col, col, 5, 1.5));
+    }
+    // Combo: the right side of the upper highway, clear of the notes.
+    const y = L.yF + (L.yJ - L.yF) * 0.4;
+    const s = scaleAt(L, depthAtY(L, y));
+    const edge = xAt(L, SUBLANES, s) + 18;
+    const right = L.w - L.insets.r - 14;
+    const gap = right - edge;
+    let size = Math.round(Math.min(h * 0.13, gap / 2.9));
+    if (size < h * 0.075) { this.comboPos = { x: L.cx, y, size: Math.round(h * 0.11) }; size = this.comboPos.size; }
+    else this.comboPos = { x: edge + gap / 2, y, size };
+    const cf = `900 ${size}px ${FONT}`;
+    this.digitsCombo = this.digits(cf, '#ffffff', 'rgba(43,217,255,0.95)', size * 0.16, Math.max(1.5, size * 0.04));
+    this.digitsComboAP = this.digits(cf, '#ffe27a', '#ffb21a', size * 0.2, Math.max(1.5, size * 0.04));
+    const lf = `800 ${Math.round(size * 0.3)}px ${FONT}`;
+    this.comboLabel = this.textSprite('COMBO', lf, 'rgba(190,240,255,0.92)', 'rgba(43,217,255,0.8)', 4, 1);
+    this.comboLabelAP = this.textSprite('COMBO', lf, '#ffd23a', '#ffb21a', 5, 1);
+    // Score: tabular digits in the body face (Orbitron's slashed zeros read as blobs at this size).
+    this.digitsScore = this.digits(`700 ${Math.round(h * 0.066)}px ${UI_FONT}`, '#ffffff', 'rgba(255,79,184,0.7)', 4, 1);
+    this.digitsBig = this.digits(`900 ${Math.round(h * 0.2)}px ${FONT}`, '#ffffff', '#2bd9ff', 16, 2);
+    // Live FULL COMBO / ALL PERFECT pills.
+    const bh = Math.round(h * 0.034);
+    this.badgeSprites.set('AP', this.textSprite('ALL PERFECT', `900 ${bh}px ${FONT}`, '#ffe27a', '#ffb21a', 6, 1));
+    this.badgeSprites.set('FC', this.textSprite('FULL COMBO', `900 ${bh}px ${FONT}`, '#ff9fe0', '#ff4fb8', 6, 1));
+    // Fever rim light: a soft glow down each side of the screen.
+    const rim = (c1: string) => {
+      const k = this.scale;
+      const W = Math.max(24, Math.round(L.w * 0.14));
+      const [c, g] = canvas(W * k, L.h * k);
+      g.scale(k, k);
+      const gr = g.createLinearGradient(0, 0, W, 0);
+      gr.addColorStop(0, c1);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, W, L.h);
+      const v = g.createLinearGradient(0, 0, 0, L.h);
+      v.addColorStop(0, 'rgba(0,0,0,0.9)'); v.addColorStop(0.35, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.3)');
+      g.globalCompositeOperation = 'destination-out';
+      g.fillStyle = v;
+      g.fillRect(0, 0, W, L.h);
+      return c;
+    };
+    this.edgeGlow = rim('rgba(255,79,184,0.55)');
+    this.edgeGlowFever = rim('rgba(255,200,80,0.6)');
+    // Stage shade: darkens the sky behind the far end of the highway most, where notes appear.
+    {
+      const k = this.scale;
+      const [c, g] = canvas(L.w * k, L.h * k);
+      g.scale(k, k);
+      g.fillStyle = 'rgba(4,2,14,0.86)';
+      g.fillRect(0, 0, L.w, L.h);
+      const r = g.createRadialGradient(L.cx, L.yF + (L.yJ - L.yF) * 0.2, 0, L.cx, L.yF + (L.yJ - L.yF) * 0.2, L.w * 0.45);
+      r.addColorStop(0, 'rgba(2,1,8,0.55)');
+      r.addColorStop(1, 'rgba(2,1,8,0)');
+      g.fillStyle = r;
+      g.fillRect(0, 0, L.w, L.h);
+      this.stageShade = c;
+    }
+    // Hold ribbons: brighter toward the line, fading into the distance.
+    const ribbon = (rgb: string, far: number, near: number) => {
+      const gr = this.g.createLinearGradient(0, L.yF, 0, L.yJ);
+      gr.addColorStop(0, `rgba(${rgb},${far})`);
+      gr.addColorStop(0.7, `rgba(${rgb},${(far + near) / 2})`);
+      gr.addColorStop(1, `rgba(${rgb},${near})`);
+      return gr;
+    };
+    this.holdFill = {
+      hold: ribbon('140,90,255', 0.22, 0.42), holdLive: ribbon('180,120,255', 0.4, 0.7), holdDim: ribbon('90,70,130', 0.16, 0.26),
+      crit: ribbon('255,200,60', 0.22, 0.42), critLive: ribbon('255,215,90', 0.4, 0.7), critDim: ribbon('150,120,50', 0.16, 0.26),
+    };
   }
 
   // ---- static layers ----
@@ -253,11 +461,29 @@ export class Renderer {
     fill.addColorStop(1, 'rgba(4,2,16,0.95)');
     g.fillStyle = fill;
     g.fill();
-    // Sublane dividers: every 2 brighter, the centre brightest.
+    // Glassy lanes: every other pair of sublanes catches a little more light.
+    const strip = (l0: number, l1: number) => {
+      g.beginPath();
+      g.moveTo(...corner(l0, sT, top)); g.lineTo(...corner(l1, sT, top));
+      g.lineTo(...corner(l1, sB, bot)); g.lineTo(...corner(l0, sB, bot));
+      g.closePath();
+    };
+    const sheen = g.createLinearGradient(0, top, 0, bot);
+    sheen.addColorStop(0, 'rgba(150,130,255,0)');
+    sheen.addColorStop(0.75, fever ? 'rgba(255,190,140,0.06)' : 'rgba(150,130,255,0.05)');
+    sheen.addColorStop(1, 'rgba(150,130,255,0.02)');
+    g.fillStyle = sheen;
+    for (let lane = 0; lane < SUBLANES; lane += 4) { strip(lane, lane + 2); g.fill(); }
+    // Sublane dividers: brushed, a dark groove beside a light edge; every 2 brighter, the centre brightest.
     for (let lane = 1; lane < SUBLANES; lane++) {
       const major = lane % 2 === 0;
-      g.strokeStyle = lane === 6 ? (fever ? 'rgba(255,200,120,0.4)' : 'rgba(120,220,255,0.32)') : major ? 'rgba(160,140,255,0.2)' : 'rgba(160,140,255,0.07)';
-      g.lineWidth = major ? 1.2 : 0.8;
+      if (major) {
+        g.strokeStyle = 'rgba(0,0,0,0.35)';
+        g.lineWidth = 2.4;
+        g.beginPath(); g.moveTo(...corner(lane, sT, top)); g.lineTo(...corner(lane, sB, bot)); g.stroke();
+      }
+      g.strokeStyle = lane === 6 ? (fever ? 'rgba(255,200,120,0.42)' : 'rgba(120,220,255,0.34)') : major ? 'rgba(170,150,255,0.24)' : 'rgba(160,140,255,0.07)';
+      g.lineWidth = major ? 1 : 0.7;
       g.beginPath();
       g.moveTo(...corner(lane, sT, top));
       g.lineTo(...corner(lane, sB, bot));
@@ -297,6 +523,20 @@ export class Renderer {
     band.addColorStop(1, 'rgba(120,230,255,0)');
     g.fillStyle = band;
     g.fillRect(xAt(L, 0, 1), yJ - L.fxH * 1.6, L.wJ, L.fxH * 3.2);
+    // Small notches on the line at every lane pair, so where a thumb lands is easy to judge.
+    g.fillStyle = fever ? 'rgba(255,240,190,0.75)' : 'rgba(220,250,255,0.6)';
+    for (let lane = 0; lane <= SUBLANES; lane += 2) {
+      const x = xAt(L, lane, 1);
+      g.fillRect(x - 1, yJ - 5, 2, 10);
+    }
+    // The highway fades into the horizon instead of ending on a hard edge.
+    const fade = g.createLinearGradient(0, top, 0, top + (L.yJ - top) * 0.22);
+    fade.addColorStop(0, 'rgba(0,0,0,1)');
+    fade.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalCompositeOperation = 'destination-out';
+    g.fillStyle = fade;
+    g.fillRect(0, top - 4, L.w, (L.yJ - top) * 0.22 + 4);
+    g.globalCompositeOperation = 'source-over';
     return c;
   }
 
@@ -304,38 +544,86 @@ export class Renderer {
     const L = this.L, k = this.scale;
     const H = Math.max(8, Math.round(L.noteH * k));
     const pad = Math.round(H * 0.5);
+    /**
+     * A note body, layered like a glossy key: a soft glow, a dark rim (reads on bright Fever
+     * flashes), a bevelled body (light top, deep bottom), a gloss across the top half, a bright
+     * sheen line and a mark in each end cap that tells the type apart by shape as well as colour:
+     * taps plain, holds a dot, criticals a four-point star; flicks and timed ends a white outline.
+     */
     const slice = (look: Look, thin: boolean, outlined = look === 'flick' && !thin): Slice => {
-      const [c0, c1, glow] = COLORS[look];
+      const [c0, c1, glow, c3] = COLORS[look];
       const bodyH = thin ? Math.round(H * 0.42) : H;
       const cap = Math.round(bodyH * 0.9);
       const W = cap * 2 + 8;
       const [c, g] = canvas(W + pad * 2, bodyH + pad * 2);
+      const r = bodyH * 0.38;
+      const rim = Math.max(1.2, bodyH * 0.08);
+      // Glow and dark rim.
       g.save();
       g.shadowColor = glow;
-      g.shadowBlur = pad * 0.9;
-      const grad = g.createLinearGradient(0, pad, 0, pad + bodyH);
-      grad.addColorStop(0, c0);
-      grad.addColorStop(0.55, c1);
-      grad.addColorStop(1, c1);
-      roundRect(g, pad, pad, W, bodyH, bodyH * 0.38);
-      g.fillStyle = grad;
+      g.shadowBlur = pad * 0.8;
+      roundRect(g, pad, pad, W, bodyH, r);
+      g.fillStyle = 'rgba(10,0,30,0.9)';
       g.fill();
       g.restore();
-      // Dark rim and a bright core: reads on any background.
-      roundRect(g, pad + 0.5, pad + 0.5, W - 1, bodyH - 1, bodyH * 0.38);
+      // Bevelled body.
+      const bx = pad + rim, by = pad + rim, bw = W - rim * 2, bh = bodyH - rim * 2;
+      const grad = g.createLinearGradient(0, by, 0, by + bh);
+      grad.addColorStop(0, c0);
+      grad.addColorStop(0.42, c1);
+      grad.addColorStop(1, c3);
+      roundRect(g, bx, by, bw, bh, Math.max(1, r - rim));
+      g.fillStyle = grad;
+      g.fill();
+      // Gloss over the top half.
+      g.save();
+      roundRect(g, bx, by, bw, bh, Math.max(1, r - rim));
+      g.clip();
+      const gloss = g.createLinearGradient(0, by, 0, by + bh * 0.5);
+      gloss.addColorStop(0, 'rgba(255,255,255,0.55)');
+      gloss.addColorStop(1, 'rgba(255,255,255,0.04)');
+      g.fillStyle = gloss;
+      g.fillRect(bx, by, bw, bh * 0.5);
+      // A thin dark line along the bottom inside edge: depth.
+      g.fillStyle = 'rgba(0,0,0,0.28)';
+      g.fillRect(bx, by + bh - Math.max(1, bh * 0.12), bw, Math.max(1, bh * 0.12));
+      g.restore();
       if (outlined) {
         // A bright white outline: a flick reads as a flick before its arrow does, and a timed
         // hold end (let go on it) as a solid cap, unlike the thin end of a let-go-whenever hold.
+        roundRect(g, pad + 0.5, pad + 0.5, W - 1, bodyH - 1, r);
         g.strokeStyle = '#ffffff';
         g.lineWidth = Math.max(1.5, bodyH * 0.13);
+        g.stroke();
       } else {
-        g.strokeStyle = 'rgba(10,0,30,0.65)';
-        g.lineWidth = Math.max(1, bodyH * 0.08);
+        // A crisp light edge on top of the rim.
+        roundRect(g, bx + 0.5, by + 0.5, bw - 1, bh - 1, Math.max(1, r - rim));
+        g.strokeStyle = look === 'critical' ? 'rgba(255,255,240,0.85)' : 'rgba(255,255,255,0.35)';
+        g.lineWidth = 1;
+        g.stroke();
       }
-      g.stroke();
-      g.fillStyle = 'rgba(255,255,255,0.85)';
-      roundRect(g, pad + cap * 0.35, pad + bodyH * 0.38, W - cap * 0.7, Math.max(1, bodyH * 0.16), bodyH * 0.08);
+      // Sheen line.
+      g.fillStyle = 'rgba(255,255,255,0.9)';
+      roundRect(g, pad + cap * 0.35, pad + bodyH * 0.34, W - cap * 0.7, Math.max(1, bodyH * 0.12), bodyH * 0.06);
       g.fill();
+      // Cap marks.
+      if (!thin) {
+        const my = pad + bodyH / 2, mr = bodyH * 0.2;
+        for (const mx of [pad + cap * 0.55, pad + W - cap * 0.55]) {
+          if (look === 'critical') {
+            g.fillStyle = '#ffffff';
+            g.beginPath();
+            g.moveTo(mx, my - mr * 1.25); g.quadraticCurveTo(mx, my, mx + mr * 1.25, my);
+            g.quadraticCurveTo(mx, my, mx, my + mr * 1.25); g.quadraticCurveTo(mx, my, mx - mr * 1.25, my);
+            g.quadraticCurveTo(mx, my, mx, my - mr * 1.25);
+            g.fill();
+          } else if (look === 'hold') {
+            g.fillStyle = 'rgba(255,255,255,0.92)';
+            g.beginPath(); g.arc(mx, my, mr * 0.7, 0, Math.PI * 2); g.fill();
+            g.strokeStyle = 'rgba(40,10,90,0.6)'; g.lineWidth = 1; g.stroke();
+          }
+        }
+      }
       return { img: c, cap: cap + pad, pad, bodyH };
     };
     this.notes.clear();
@@ -433,7 +721,7 @@ export class Renderer {
       this.diamond.set(look, c);
     }
     // Glow dots for particles, one per colour index.
-    const dotColors = ['#7ff8ff', '#ffd23a', '#ff4fb8', '#b07bff', '#5cffc4', '#ffffff'];
+    const dotColors = FX_COLORS;
     this.dots = dotColors.map((col) => {
       const S = Math.round(16 * k);
       const [c, g] = canvas(S, S);
@@ -490,26 +778,34 @@ export class Renderer {
     return 0;
   }
 
-  /** A note was hit: flash its lanes, a flare along the line, a ring, sparks; flicks shoot their arrow. */
+  /**
+   * A note was hit. PERFECT: a bright flare, a crisp white pop along the line, a ring and a spray
+   * of sparks (two rings on a critical). GREAT: a softer flare, a ring and a few sparks. GOOD and
+   * BAD: a muted, compact ripple, so a mistake is felt without clutter. Flicks shoot their arrow.
+   */
   hit(o: Obj, result: Judgement, lane: number): void {
     if (result === 'miss') return;
     const L = this.L;
     const small = o.kind === 'holdTick' || o.kind === 'trace';
-    const ci = this.colorIndex(o);
+    const good = result === 'perfect' || result === 'great';
+    const ci = good ? this.colorIndex(o) : MUTED;
     const center = o.kind === 'holdTick' ? lane : o.lane + o.width / 2;
     const x = xAt(L, center, 1), y = L.yJ;
-    // Brighter and bigger the better the timing, so PERFECT reads at a glance.
-    const power = result === 'perfect' ? 1 : result === 'great' ? 0.7 : result === 'good' ? 0.45 : 0.25;
+    const power = result === 'perfect' ? 1 : result === 'great' ? 0.68 : result === 'good' ? 0.4 : 0.25;
     const halfW = (o.width / SUBLANES) * L.wJ * 0.5;
     if (!small) {
       const f = this.fnext++ % this.F;
-      this.fl[f] = o.lane; this.fw[f] = o.width; this.flife[f] = 1; this.fcol[f] = ci; this.fint[f] = power;
+      this.fl[f] = o.lane; this.fw[f] = o.width; this.flife[f] = 1; this.fcol[f] = good ? ci : 5; this.fint[f] = good ? power : power * 0.5;
       const q = this.qnext++ % this.Q;
-      this.qx0[q] = x - halfW; this.qx1[q] = x + halfW; this.qlife[q] = 1; this.qcol[q] = ci; this.qint[q] = power;
-      if (result === 'perfect' || result === 'great') {
-        const r = this.rnext++ % this.R;
-        this.rx[r] = x; this.ry[r] = y; this.rw[r] = halfW + 10; this.rlife[r] = 1; this.rcol[r] = ci;
-        if (o.critical && result === 'perfect') {
+      const qw = good ? halfW : Math.min(halfW, L.laneW * 1.5);
+      this.qx0[q] = x - qw; this.qx1[q] = x + qw; this.qlife[q] = good ? 1 : 0.6; this.qcol[q] = ci; this.qint[q] = power;
+      const r = this.rnext++ % this.R;
+      this.rx[r] = x; this.ry[r] = y; this.rlife[r] = good ? 1 : 0.55; this.rcol[r] = ci;
+      this.rw[r] = good ? halfW + 10 : Math.min(halfW, L.laneW * 1.5) * 0.8;
+      if (result === 'perfect') {
+        const p = this.onext++ % this.O;
+        this.ox[p] = x; this.ow[p] = halfW; this.olife[p] = 1;
+        if (o.critical) {
           const r2 = this.rnext++ % this.R;
           this.rx[r2] = x; this.ry[r2] = y; this.rw[r2] = halfW * 1.15 + 14; this.rlife[r2] = 1.2; this.rcol[r2] = 1;
         }
@@ -526,7 +822,7 @@ export class Renderer {
       const hw = Math.min(halfW, L.laneW * 1.2);
       this.qx0[q] = x - hw; this.qx1[q] = x + hw; this.qlife[q] = 0.7; this.qcol[q] = ci; this.qint[q] = 0.5;
     }
-    const n = small ? 3 : result === 'perfect' ? (o.critical ? 24 : 14) : result === 'great' ? 8 : 4;
+    const n = small ? 3 : result === 'perfect' ? (o.critical ? 24 : 14) : result === 'great' ? 7 : 2;
     const up = o.kind === 'flick' || o.style === 'flick';
     const side = o.dir === 'left' ? -1 : o.dir === 'right' ? 1 : 0;
     for (let i = 0; i < n; i++) {
@@ -537,7 +833,8 @@ export class Renderer {
       this.pvy[p] = -(up ? 260 + Math.random() * 380 : 90 + Math.random() * 260) * (0.6 + 0.4 * power);
       this.pmax[p] = this.plife[p] = 0.35 + Math.random() * 0.35;
       this.psize[p] = (small ? 5 : o.critical ? 11 : 8) * (0.6 + Math.random() * 0.6);
-      this.pcol[p] = Math.random() < 0.25 ? 5 : ci;
+      this.pcol[p] = good && Math.random() < 0.25 ? 5 : ci;
+      this.pgrav[p] = 520;
     }
   }
 
@@ -550,24 +847,21 @@ export class Renderer {
   }
 
   judgement(result: Judgement, delta: number, wrongDir: boolean, fastLate: boolean, now: number): void {
-    this.popup.text = JUDGE_TEXT[result];
-    this.popup.color = JUDGE_COLOR[result];
+    this.popup.text = result;
     this.popup.at = now;
     this.popup.miss = result === 'miss';
     this.popup.sub = '';
-    if (wrongDir && fastLate) { this.popup.sub = 'FLICK'; this.popup.subColor = '#ff6ad5'; }
-    else if (fastLate && (result === 'great' || result === 'good' || result === 'bad')) {
-      this.popup.sub = delta < 0 ? 'FAST' : 'LATE';
-      this.popup.subColor = delta < 0 ? '#59c8ff' : '#ff9a4a';
-    }
+    if (wrongDir && fastLate) this.popup.sub = 'FLICK';
+    else if (fastLate && (result === 'great' || result === 'good' || result === 'bad')) this.popup.sub = delta < 0 ? 'FAST' : 'LATE';
   }
 
   comboPop(now: number): void { this.comboAt = now; }
 
   reset(): void {
-    this.plife.fill(0); this.rlife.fill(0); this.flife.fill(0); this.qlife.fill(0); this.slife.fill(0);
+    this.plife.fill(0); this.rlife.fill(0); this.flife.fill(0); this.qlife.fill(0); this.slife.fill(0); this.olife.fill(0); this.press.fill(0);
+    this.introTotal = 0;
     this.popup.at = -9; this.comboAt = -9; this.milestoneAt = -9; this.broken.at = -9;
-    this.lastCombo = 0; this.shownScore = 0; this.lifeLag = 1000; this.lastLife = 1000; this.lifeHitAt = -9;
+    this.lastCombo = 0; this.shownScore = 0; this.lifeLag = 1000; this.lastLife = 1000; this.lifeHitAt = -9; this.lifeUpAt = -9;
     this.badge = { kind: '', lost: '', lostAt: -9 };
   }
 
@@ -613,7 +907,7 @@ export class Renderer {
     this.dt = v.paused ? 0 : dt;
     const fever = v.feverFx ? v.fever : 0;
 
-    // Sky, floor, highway.
+    // Sky, floor, then the stage dimmed behind the highway (the Background Dim setting).
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
@@ -622,9 +916,60 @@ export class Renderer {
     this.gridPhase = v.beat * 0.5;
     this.floorGrid(this.gridPhase, fever);
     g.setTransform(1, 0, 0, 1, 0, 0);
+    if (v.bgDim > 0.005) { g.globalAlpha = Math.min(1, v.bgDim); g.drawImage(this.stageShade, 0, 0); g.globalAlpha = 1; }
     g.drawImage(this.road, 0, 0);
     if (fever > 0.01) { g.globalAlpha = fever; g.drawImage(this.roadFever, 0, 0); g.globalAlpha = 1; }
     g.setTransform(k, 0, 0, k, 0, 0);
+
+    // Fever: rim light down both sides of the screen, breathing with the beat, and embers rising
+    // in the space beside the highway. All additive, and outside the note path.
+    if (fever > 0.02) {
+      const ph = v.beat >= 0 ? v.beat - Math.floor(v.beat) : 0;
+      const breathe = 0.75 + 0.25 * Math.pow(1 - ph, 2);
+      g.globalCompositeOperation = 'lighter';
+      const ew = this.edgeGlow.width / k;
+      const img = fever > 0.5 ? this.edgeGlowFever : this.edgeGlow;
+      g.globalAlpha = fever * breathe * 0.85;
+      g.drawImage(img, 0, 0, ew, L.h);
+      g.save();
+      g.translate(L.w, 0);
+      g.scale(-1, 1);
+      g.drawImage(img, 0, 0, ew, L.h);
+      g.restore();
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+      if (!v.paused && Math.random() < this.dt * 26 * fever) {
+        const p = this.pnext++ % this.P;
+        const leftSide = Math.random() < 0.5;
+        const edge = xAt(L, 0, 1);
+        this.px[p] = leftSide ? Math.random() * Math.max(20, edge) : L.w - Math.random() * Math.max(20, edge);
+        this.py[p] = L.h * (0.55 + Math.random() * 0.45);
+        this.pvx[p] = (Math.random() * 2 - 1) * 12; this.pvy[p] = -(50 + Math.random() * 70);
+        this.pmax[p] = this.plife[p] = 1.2 + Math.random() * 1.2;
+        this.psize[p] = 4 + Math.random() * 5; this.pcol[p] = fever > 0.5 ? 1 : 2; this.pgrav[p] = -10;
+      }
+    }
+
+    // Beat lines run down the highway with the music (brighter on each bar), fading in the distance.
+    if (v.beat > -64) {
+      const tempo = v.c.tempo;
+      let b = Math.ceil(v.beat);
+      g.lineWidth = 1;
+      for (let n = 0; n < 48; n++, b++) {
+        const d = (tempo.time(b) - v.t) / v.travel;
+        if (d > 0.97) break;
+        if (d < 0) continue;
+        const sc = scaleAt(L, d), y = yAt(L, d);
+        const bar = ((b % 4) + 4) % 4 === 0;
+        g.strokeStyle = fever > 0.5 ? (bar ? 'rgba(255,220,150,0.5)' : 'rgba(255,220,150,0.18)') : bar ? 'rgba(170,150,255,0.42)' : 'rgba(170,150,255,0.14)';
+        g.globalAlpha = Math.min(1, (1 - d) * 1.6) * (0.6 + 0.4 * sc);
+        g.beginPath();
+        g.moveTo(xAt(L, 0, sc), y);
+        g.lineTo(xAt(L, SUBLANES, sc), y);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+    }
 
     // The beat pulses the line and the rails (stronger on the first beat of a bar). It decays fast,
     // so it marks the tempo without blurring where the line is.
@@ -650,31 +995,45 @@ export class Renderer {
       g.globalCompositeOperation = 'source-over';
     }
 
-    // Fingers on the highway: a soft column where each one is.
-    g.globalCompositeOperation = 'lighter';
+    // Lane press beams: a column of light rises from the line the frame a lane is touched, stays
+    // while the finger is down and fades out over about 150 ms after it lifts.
+    const press = this.press;
+    for (let i = 0; i < SUBLANES; i++) press[i] = Math.max(0, press[i] - this.dt * 6.5);
     for (const f of v.fingers) {
       if (f.lane < -1 || f.lane > SUBLANES + 1) continue;
-      const lane = Math.floor(Math.max(0, Math.min(SUBLANES - 1, f.lane)));
-      g.globalAlpha = 0.22;
-      g.drawImage(this.column, xAt(L, lane, 1), L.yJ - this.column.height / k * 0.6, L.laneW, this.column.height / k * 0.6 + L.noteH);
+      const c = Math.max(0, Math.min(SUBLANES - 1, Math.floor(f.lane)));
+      press[c] = 1;
+      const nb = f.lane - c < 0.5 ? c - 1 : c + 1;
+      if (nb >= 0 && nb < SUBLANES) press[nb] = Math.max(press[nb], 0.85);
+    }
+    g.globalCompositeOperation = 'lighter';
+    const colH = this.column.height / k;
+    for (let i = 0; i < SUBLANES; i++) {
+      const pv = press[i];
+      if (pv <= 0.01) continue;
+      const x0 = xAt(L, i, 1), x1 = xAt(L, i + 1, 1);
+      g.globalAlpha = pv * pv * 0.42;
+      g.drawImage(this.column, x0, L.yJ - colH * 0.75, x1 - x0, colH * 0.75 + L.noteH * 0.5);
+      g.globalAlpha = pv * 0.5;
+      g.drawImage(this.flares[5], x0 - 4, L.yJ - L.noteH * 0.45, x1 - x0 + 8, L.noteH * 0.9);
     }
     g.globalAlpha = 1;
-    g.globalCompositeOperation = 'source-over';
 
     // Lane flashes.
-    g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < this.F; i++) {
       if (this.flife[i] <= 0) continue;
       this.flife[i] -= this.dt * 4.5;
       const fl = Math.max(0, this.flife[i]);
       g.globalAlpha = fl * fl * 0.85 * this.fint[i];
       const x0 = xAt(L, this.fl[i], 1), x1 = xAt(L, this.fl[i] + this.fw[i], 1);
-      const hh = this.column.height / k;
-      g.drawImage(this.column, x0, L.yJ - hh, x1 - x0, hh);
+      g.drawImage(this.column, x0, L.yJ - colH, x1 - x0, colH);
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
 
+    // The judgement sits beneath every note, so it never hides what's coming.
+    this.drawJudgement(now);
+    this.drawIntro(v);
     this.drawHolds(v);
     if (v.chordLines) this.drawChords(v);
     this.drawNotes(v);
@@ -713,10 +1072,10 @@ export class Renderer {
       for (let i = steps; i >= 0; i--) g.lineTo(buf[i * 4 + 1], buf[i * 4 + 2]);
       g.closePath();
       const dim = h.start.result === 'miss' && !live;
-      g.fillStyle = crit ? (live ? 'rgba(255,210,70,0.6)' : dim ? 'rgba(150,120,50,0.25)' : 'rgba(255,200,60,0.36)')
-        : (live ? 'rgba(170,110,255,0.62)' : dim ? 'rgba(90,70,130,0.25)' : 'rgba(140,90,255,0.36)');
+      const hf = this.holdFill;
+      g.fillStyle = crit ? (live ? hf.critLive : dim ? hf.critDim : hf.crit) : (live ? hf.holdLive : dim ? hf.holdDim : hf.hold);
       g.fill();
-      // Bright edges.
+      // Bright edges; while held, pulses of light run along them toward the line.
       g.strokeStyle = crit ? 'rgba(255,240,170,0.9)' : 'rgba(220,190,255,0.85)';
       g.lineWidth = live ? 2.4 : 1.6;
       g.beginPath();
@@ -725,6 +1084,16 @@ export class Renderer {
       g.moveTo(buf[1], buf[2]);
       for (let i = 1; i <= steps; i++) g.lineTo(buf[i * 4 + 1], buf[i * 4 + 2]);
       g.stroke();
+      if (live && !dim) {
+        g.globalCompositeOperation = 'lighter';
+        g.strokeStyle = crit ? 'rgba(255,250,210,0.95)' : 'rgba(240,225,255,0.95)';
+        g.lineWidth = 3;
+        g.setLineDash([L.noteH * 0.5, L.noteH * 1.5]);
+        g.lineDashOffset = this.now * L.noteH * 6;
+        g.stroke();
+        g.setLineDash([]);
+        g.globalCompositeOperation = 'source-over';
+      }
       // Ticks along the ribbon.
       for (const tick of h.ticks) {
         if (tick.result || tick.t < v.t || tick.t > v.t + v.travel) continue;
@@ -751,7 +1120,7 @@ export class Renderer {
           this.px[p] = x0 + Math.random() * (x1 - x0); this.py[p] = L.yJ;
           this.pvx[p] = (Math.random() * 2 - 1) * 40; this.pvy[p] = -(120 + Math.random() * 160);
           this.pmax[p] = this.plife[p] = 0.3 + Math.random() * 0.2;
-          this.psize[p] = 5 + Math.random() * 3; this.pcol[p] = crit ? 1 : 3;
+          this.psize[p] = 5 + Math.random() * 3; this.pcol[p] = crit ? 1 : 3; this.pgrav[p] = 300;
         }
       }
     }
@@ -913,8 +1282,20 @@ export class Renderer {
       g.globalAlpha = Math.min(1, life * 1.6) * this.qint[i];
       g.drawImage(this.flares[this.qcol[i]], cx - w / 2, L.yJ - h / 2, w, h);
     }
+    // Pops: a crisp white line snapping out along the judgement line (PERFECT only).
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < this.O; i++) {
+      if (this.olife[i] <= 0) continue;
+      this.olife[i] -= dt * 7;
+      const life = Math.max(0, this.olife[i]);
+      const e = 1 - life;
+      const hw = this.ow[i] * (1 + 0.5 * (1 - (1 - e) * (1 - e))) + 8;
+      const th = 1 + 3 * life;
+      g.globalAlpha = life * life;
+      g.fillRect(this.ox[i] - hw, L.yJ - th / 2, hw * 2, th);
+    }
     // Rings: they shoot out fast and slow down (ease-out), like a shockwave.
-    const ringCol = ['#7ff8ff', '#ffd23a', '#ff4fb8', '#b07bff', '#5cffc4'];
+    const ringCol = FX_COLORS;
     for (let i = 0; i < this.R; i++) {
       if (this.rlife[i] <= 0) continue;
       this.rlife[i] -= dt * 3.6;
@@ -939,6 +1320,16 @@ export class Renderer {
       const dx = dir === 1 ? -Math.sin(FLICK_TILT) : dir === 2 ? Math.sin(FLICK_TILT) : 0;
       const dy = dir === 0 ? -1 : -Math.cos(FLICK_TILT);
       const sc = this.ssize[i] / (img.width / this.scale);
+      // The slash: a bright cut along the flick's path, thinning as it fades.
+      g.globalAlpha = life * 0.9;
+      g.strokeStyle = this.scrit[i] ? '#fff2b0' : '#ffd0ee';
+      g.lineWidth = 1 + 4 * life;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(this.sx[i] - dx * L.noteH * 0.6, this.sy[i] - dy * L.noteH * 0.6 + L.noteH * 0.8);
+      g.lineTo(this.sx[i] + dx * dist, this.sy[i] + dy * dist);
+      g.stroke();
+      g.lineCap = 'butt';
       for (let k = 0; k < 3; k++) {
         const back = k * L.noteH * 0.7 * Math.min(1, e * 3);
         g.globalAlpha = life * (1 - k * 0.32);
@@ -949,7 +1340,7 @@ export class Renderer {
     for (let i = 0; i < this.P; i++) {
       if (this.plife[i] <= 0) continue;
       this.plife[i] -= dt;
-      this.pvy[i] += 520 * dt;
+      this.pvy[i] += this.pgrav[i] * dt;
       this.px[i] += this.pvx[i] * dt;
       this.py[i] += this.pvy[i] * dt;
       const life = Math.max(0, this.plife[i] / this.pmax[i]);
@@ -962,102 +1353,228 @@ export class Renderer {
     g.globalCompositeOperation = 'source-over';
   }
 
+  /** Judgement pop, centred low on the highway beneath the notes: springs in, then lifts and fades. A MISS sinks. */
+  private drawJudgement(now: number) {
+    const age = now - this.popup.at;
+    if (age >= 0.5 || !this.popup.text) return;
+    const L = this.L, g = this.g;
+    const sp = this.judgeSprites.get(this.popup.text);
+    if (!sp) return;
+    const sc = this.popup.miss ? 1 : spring(age, 1.38, 20, 24);
+    const out = age > 0.32 ? (age - 0.32) / 0.18 : 0;
+    const y = L.yJ - (L.yJ - L.yF) * 0.15 + (this.popup.miss ? out * 10 : -out * 8);
+    g.globalAlpha = (1 - out) * (this.popup.miss ? 0.85 : 0.95);
+    this.sprite(sp, L.cx, y, sc);
+    if (this.popup.sub) {
+      const tag = this.tagSprites.get(this.popup.sub)!;
+      this.sprite(tag, L.cx + (sp.w * 0.5 - 6) * sc + tag.w * 0.5 - 4, y - sp.h * 0.26, 1);
+    }
+    g.globalAlpha = 1;
+  }
+
+  /** The song-title banner that slides in before the first note, with a bar counting down to it. */
+  private drawIntro(v: View) {
+    const first = v.c.objs[0];
+    if (!v.intro || !first) return;
+    const remain = first.t - v.t;
+    if (this.introTotal === 0) { if (remain > 0.6) this.introTotal = remain; else return; }
+    if (remain < -0.1) return;
+    const L = this.L, g = this.g, k = this.scale;
+    const key = v.title + '|' + v.label;
+    if (this.banner.key !== key) { this.banner.key = key; this.banner.img = this.buildBanner(v.title, v.label); }
+    const img = this.banner.img!;
+    const bw = img.width / k, bh = img.height / k;
+    const inK = Math.min(1, (this.introTotal - remain) / 0.4);
+    const inE = 1 - Math.pow(1 - inK, 3);
+    // Gone before the first note reaches the horizon (and drawn beneath the notes regardless).
+    const outAt = v.travel + 0.4;
+    const outK = Math.max(0, Math.min(1, (outAt - remain) / 0.35));
+    const outE = outK * outK;
+    const x = L.cx - bw / 2 + (1 - inE) * -L.w * 0.6 + outE * L.w * 0.6;
+    const y = L.yF + (L.yJ - L.yF) * 0.2;
+    g.globalAlpha = inE * (1 - outE);
+    if (g.globalAlpha > 0.01) g.drawImage(img, x, y, bw, bh);
+    // Countdown bar: empties as the first note comes down to the line; it stays (faint, at the
+    // line's edge) after the banner leaves.
+    const frac = Math.max(0, Math.min(1, remain / this.introTotal));
+    const barW = bw * 0.78, bx = L.cx - barW / 2 + (1 - inE) * -L.w * 0.6, by = y + bh + 6;
+    g.globalAlpha = inE * (outE > 0 ? 0.6 : 1);
+    g.fillStyle = 'rgba(255,255,255,0.14)';
+    g.fillRect(bx, by, barW, 3);
+    g.fillStyle = '#7ff8ff';
+    g.fillRect(bx, by, barW * frac, 3);
+    g.globalAlpha = 1;
+  }
+
+  private buildBanner(title: string, label: string): HTMLCanvasElement {
+    const L = this.L, k = this.scale;
+    const h = Math.round(L.h * 0.15);
+    const tSize = Math.round(L.h * 0.056), lSize = Math.round(L.h * 0.034);
+    const [, m] = canvas(4, 4);
+    m.font = `800 ${tSize}px ${FONT}`;
+    const tw = m.measureText(title).width;
+    const w = Math.round(Math.min(L.w * 0.7, Math.max(L.h * 0.9, tw + h * 1.2)));
+    const [c, g] = canvas(w * k, h * k);
+    g.scale(k, k);
+    const sk = h * 0.28;
+    const word = label.split(' ')[0];
+    const accent = ({ EASY: '#5cffc4', NORMAL: '#2bd9ff', HARD: '#ffd23a', EXPERT: '#ff4f6a', MASTER: '#c77dff', OVERDRIVE: '#ff7a2e' } as Record<string, string>)[word] || '#ff4fb8';
+    g.beginPath();
+    g.moveTo(sk, 0); g.lineTo(w, 0); g.lineTo(w - sk, h); g.lineTo(0, h); g.closePath();
+    const bg = g.createLinearGradient(0, 0, w, 0);
+    bg.addColorStop(0, 'rgba(14,6,40,0.94)'); bg.addColorStop(1, 'rgba(30,10,70,0.9)');
+    g.fillStyle = bg;
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.22)';
+    g.lineWidth = 1;
+    g.stroke();
+    // Accent stripe in the difficulty's colour.
+    g.beginPath();
+    g.moveTo(sk, 0); g.lineTo(sk + h * 0.1, 0); g.lineTo(h * 0.1, h); g.lineTo(0, h); g.closePath();
+    g.fillStyle = accent;
+    g.fill();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `800 ${tSize}px ${FONT}`;
+    g.fillStyle = '#ffffff';
+    const fit = Math.min(1, (w - h * 1.0) / Math.max(1, tw));
+    g.save();
+    g.translate(w / 2, h * 0.4);
+    g.scale(fit, 1);
+    g.fillText(title, 0, 0);
+    g.restore();
+    g.font = `700 ${lSize}px ${UI_FONT}`;
+    g.fillStyle = accent;
+    g.fillText(label.split('').join('\u200a'), w / 2, h * 0.76);
+    return c;
+  }
+
   private drawHud(v: View, now: number) {
     const g = this.g, L = this.L;
     const ins = L.insets;
-    const left = ins.l + 14, top = ins.t + 10;
-    g.textBaseline = 'alphabetic';
-
-    // Progress across the very top.
-    g.fillStyle = 'rgba(255,255,255,0.12)';
-    g.fillRect(0, 0, L.w, 3);
-    g.fillStyle = '#ff4fb8';
-    g.fillRect(0, 0, L.w * Math.max(0, Math.min(1, v.progress)), 3);
-
-    // Score and life.
+    const left = ins.l + 16, top = ins.t + 12;
     const s = v.stats;
+    g.textBaseline = 'middle';
+
+    // ---- top left: life (segmented) and the song's progress ----
+    const lifeW = Math.min(200, L.w * 0.22), barH = Math.max(7, Math.round(L.h * 0.022));
+    const numSize = Math.round(L.h * 0.042);
+    const lifeY = top + numSize * 0.5 - barH / 2;
+    g.fillStyle = 'rgba(8,3,24,0.55)';
+    roundRect(g, left - 8, top - 7, lifeW + numSize * 2.9 + 18, numSize + barH + 10, 8);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.1)';
+    g.fillRect(left, lifeY, lifeW, barH);
+    // A white "damage" segment trails behind a drop, then drains; the bar blinks on a hit and
+    // glows mint as it heals.
+    if (s.life < this.lastLife) this.lifeHitAt = now;
+    if (s.life > this.lastLife) this.lifeUpAt = now;
+    if (s.life > this.lifeLag) this.lifeLag = s.life;
+    this.lastLife = s.life;
+    if (now - this.lifeHitAt > 0.35) this.lifeLag += (s.life - this.lifeLag) * Math.min(1, this.dt * 6);
+    const lr = s.life / 1000;
+    if (this.lifeLag > s.life + 1) {
+      g.fillStyle = 'rgba(255,255,255,0.75)';
+      g.fillRect(left, lifeY, Math.max(0, lifeW * Math.min(1, this.lifeLag / 1000)), barH);
+    }
+    const hitK = Math.max(0, 1 - (now - this.lifeHitAt) / 0.3);
+    const col = s.lifeOut ? '#5a5a6a' : hitK > 0 && Math.floor(hitK * 6) % 2 ? '#ffffff' : lr > 0.5 ? '#5cffc4' : lr > 0.25 ? '#ffd23a' : '#ff4f6a';
+    g.fillStyle = col;
+    g.fillRect(left, lifeY, Math.max(0, lifeW * Math.min(1, lr)), barH);
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillRect(left, lifeY, Math.max(0, lifeW * Math.min(1, lr)), Math.max(1, barH * 0.3));
+    const upK = Math.max(0, 1 - (now - this.lifeUpAt) / 0.4);
+    if (upK > 0) {
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = upK * 0.6;
+      g.drawImage(this.flares[4], left - 10, lifeY - barH, lifeW * lr + 20, barH * 3);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+    }
+    // Segment gaps.
+    g.fillStyle = 'rgba(8,3,24,0.9)';
+    for (let i = 1; i < 20; i++) g.fillRect(left + (lifeW * i) / 20 - 0.75, lifeY, 1.5, barH);
     g.textAlign = 'left';
-    g.font = `700 ${Math.round(L.h * 0.06)}px ${FONT}`;
-    g.fillStyle = '#ffffff';
-    g.shadowColor = 'rgba(255,79,184,0.8)';
-    g.shadowBlur = 8;
+    g.font = `700 ${numSize}px ${UI_FONT}`;
+    g.fillStyle = s.lifeOut ? '#9aa0b8' : '#ffffff';
+    g.fillText(String(s.life), left + lifeW + 8, lifeY + barH / 2 + 1);
+    // Progress hairline.
+    const py = lifeY + barH + 6;
+    g.fillStyle = 'rgba(255,255,255,0.14)';
+    g.fillRect(left, py, lifeW, 2);
+    g.fillStyle = '#ff4fb8';
+    g.fillRect(left, py, lifeW * Math.max(0, Math.min(1, v.progress)), 2);
+    if (s.lifeOut) {
+      g.font = `600 ${Math.round(L.h * 0.03)}px ${UI_FONT}`;
+      g.fillStyle = 'rgba(255,255,255,0.75)';
+      g.fillText('LIFE OUT · SCORE FROZEN', left, py + L.h * 0.035);
+    }
+
+    // ---- top right: a small recessed pause key, the score and the rank gauge ----
+    const p = L.pause;
+    const pr = p.r * 0.72;
+    g.fillStyle = 'rgba(8,3,24,0.7)';
+    roundRect(g, p.x - pr, p.y - pr, pr * 2, pr * 2, pr * 0.42);
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.22)';
+    g.lineWidth = 1;
+    g.stroke();
+    g.fillStyle = 'rgba(0,0,0,0.4)';
+    g.fillRect(p.x - pr + 3, p.y - pr + 1, pr * 2 - 6, 1.5);
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.fillRect(p.x - pr * 0.38, p.y - pr * 0.4, pr * 0.24, pr * 0.8);
+    g.fillRect(p.x + pr * 0.14, p.y - pr * 0.4, pr * 0.24, pr * 0.8);
+
     // The score rolls up to its value instead of jumping.
     this.shownScore += (s.score - this.shownScore) * Math.min(1, this.dt * 14 || 1);
     if (Math.abs(s.score - this.shownScore) < 1 || s.score < this.shownScore) this.shownScore = s.score;
-    const scoreText = String(Math.round(this.shownScore)).padStart(7, '0');
-    g.fillText(scoreText, left, top + L.h * 0.06);
-    g.shadowBlur = 0;
-    // A live ALL PERFECT / FULL COMBO badge beside the score; when it's lost it drops away.
+    const sRight = p.x - p.r - 14;
+    const sY = p.y - L.h * 0.012;
+    const sW = this.digitsScore.adv * 7;
+    g.fillStyle = 'rgba(8,3,24,0.55)';
+    roundRect(g, sRight - sW - 10, top - 7, sW + 18, L.h * 0.115, 8);
+    g.fill();
+    this.number(this.digitsScore, Math.round(this.shownScore), sRight, sY, 1, 1, 7);
+    // Rank gauge: fills with the score's share of the best possible, ticks at C, B, A and S.
+    const gy = sY + L.h * 0.042, gx = sRight - sW, gw = sW;
+    const ratio = v.maxScore > 0 ? Math.min(1, s.score / v.maxScore) : 0;
+    let rank = 'D';
+    for (const [r, at] of RANKS) if (ratio >= at) rank = r;
+    const rankCol: Record<string, string> = { S: '#ffd23a', A: '#ff4fb8', B: '#2bd9ff', C: '#5cffc4', D: '#9aa0b8' };
+    // The gauge shows 50–100%, where the ranks are.
+    const at = (r: number) => Math.max(0, Math.min(1, (r - 0.5) / 0.5));
+    g.fillStyle = 'rgba(255,255,255,0.12)';
+    g.fillRect(gx, gy, gw, 4);
+    g.fillStyle = rankCol[rank];
+    g.fillRect(gx, gy, gw * at(ratio), 4);
+    g.font = `700 ${Math.round(L.h * 0.026)}px ${UI_FONT}`;
+    g.textAlign = 'center';
+    for (const [r, need] of RANKS) {
+      const tx = gx + gw * at(need);
+      g.fillStyle = ratio >= need ? rankCol[r] : 'rgba(255,255,255,0.4)';
+      g.fillRect(tx - 0.75, gy - 2, 1.5, 8);
+      g.fillText(r, tx, gy + L.h * 0.03);
+    }
+    // A live ALL PERFECT / FULL COMBO tag beside the score; when it's lost it drops away.
     if (v.apIndicator) {
       const kind = s.lifeOut ? '' : s.allPerfect ? 'AP' : s.fullCombo ? 'FC' : '';
       if (kind !== this.badge.kind) {
         if (this.badge.kind && (kind === '' || (this.badge.kind === 'AP' && kind === 'FC'))) { this.badge.lost = this.badge.kind; this.badge.lostAt = now; }
         this.badge.kind = kind;
       }
-      const bx = left + g.measureText(scoreText).width + 12, by = top + L.h * 0.017, bh = L.h * 0.05;
+      const bx = gx - 16;
       const pill = (label: string, alpha: number, dy: number) => {
+        const sp = this.badgeSprites.get(label)!;
         g.globalAlpha = alpha;
-        g.font = `900 ${Math.round(bh * 0.62)}px ${FONT}`;
-        const w = g.measureText(label).width + bh * 0.8;
-        g.fillStyle = label === 'AP' ? '#ffd23a' : '#ff4fb8';
-        g.shadowColor = g.fillStyle;
-        g.shadowBlur = 10;
-        roundRect(g, bx, by + dy, w, bh, bh / 2);
-        g.fill();
-        g.shadowBlur = 0;
-        g.fillStyle = label === 'AP' ? '#2a1300' : '#ffffff';
-        g.fillText(label, bx + bh * 0.4, by + dy + bh * 0.74);
+        this.sprite(sp, bx - sp.w / 2, sY + dy, 1);
         g.globalAlpha = 1;
       };
       if (this.badge.kind) pill(this.badge.kind, 1, 0);
       const age = now - this.badge.lostAt;
       if (age < 0.5 && this.badge.lost !== this.badge.kind) pill(this.badge.lost, 1 - age / 0.5, age * age * 120);
     }
-    const lifeW = Math.min(190, L.w * 0.22), lifeY = top + L.h * 0.085;
-    g.fillStyle = 'rgba(255,255,255,0.12)';
-    roundRect(g, left, lifeY, lifeW, 7, 3.5);
-    g.fill();
-    // Life: a white "damage" segment trails behind a drop, then drains; the bar blinks on a hit.
-    if (s.life < this.lastLife) this.lifeHitAt = now;
-    if (s.life > this.lifeLag) this.lifeLag = s.life;
-    this.lastLife = s.life;
-    if (now - this.lifeHitAt > 0.35) this.lifeLag += (s.life - this.lifeLag) * Math.min(1, this.dt * 6);
-    const lr = s.life / 1000;
-    if (this.lifeLag > s.life + 1) {
-      g.fillStyle = 'rgba(255,255,255,0.7)';
-      roundRect(g, left, lifeY, Math.max(0, lifeW * Math.min(1, this.lifeLag / 1000)), 7, 3.5);
-      g.fill();
-    }
-    const hitK = Math.max(0, 1 - (now - this.lifeHitAt) / 0.3);
-    g.fillStyle = s.lifeOut ? '#5a5a6a' : hitK > 0 && Math.floor(hitK * 6) % 2 ? '#ffffff' : lr > 0.5 ? '#5cffc4' : lr > 0.25 ? '#ffd23a' : '#ff4f6a';
-    roundRect(g, left, lifeY, Math.max(0, lifeW * Math.min(1, lr)), 7, 3.5);
-    g.fill();
-    g.font = `600 ${Math.round(L.h * 0.032)}px ${UI_FONT}`;
-    g.fillStyle = 'rgba(255,255,255,0.75)';
-    g.fillText(s.lifeOut ? 'LIFE OUT · SCORE FROZEN' : `LIFE ${s.life}`, left, lifeY + 7 + L.h * 0.04);
 
-    // Title and difficulty, top centre.
-    g.textAlign = 'center';
-    g.font = `600 ${Math.round(L.h * 0.035)}px ${UI_FONT}`;
-    g.fillStyle = 'rgba(255,255,255,0.6)';
-    g.fillText(`${v.title}  ·  ${v.label}`, L.cx, top + L.h * 0.035);
-
-    // Pause button.
-    const p = L.pause;
-    g.fillStyle = 'rgba(20,8,48,0.7)';
-    g.strokeStyle = 'rgba(255,255,255,0.55)';
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#ffffff';
-    g.fillRect(p.x - 6, p.y - 7, 4, 14);
-    g.fillRect(p.x + 2, p.y - 7, 4, 14);
-
-    // Combo, mid-highway: it bounces on every hit, flashes on each hundred, and a broken combo
-    // falls away instead of vanishing.
-    const comboY = L.yF + (L.yJ - L.yF) * 0.42;
+    // ---- combo: beside the upper highway, clear of the notes ----
     if (s.combo > this.lastCombo) {
       this.comboAt = now;
       if (Math.floor(s.combo / 100) > Math.floor(this.lastCombo / 100)) this.milestoneAt = now;
@@ -1066,21 +1583,13 @@ export class Renderer {
     }
     this.lastCombo = s.combo;
     const ap = v.apIndicator && s.allPerfect;
+    const cp = this.comboPos;
     if (s.combo >= 2) {
-      const k = Math.min(1, (now - this.comboAt) / 0.16);
-      const pop = (1 - k) * (1 - k);
       const ms = Math.max(0, 1 - (now - this.milestoneAt) / 0.7);
-      const size = Math.round(L.h * 0.12 * (1 + pop * 0.16 + ms * 0.2));
-      g.font = `900 ${size}px ${FONT}`;
-      g.fillStyle = ap ? '#ffe27a' : '#ffffff';
-      g.shadowColor = ap ? '#ffb21a' : ms > 0 ? '#ff4fb8' : 'rgba(43,217,255,0.9)';
-      g.shadowBlur = (ap ? 18 : 10) + ms * 24;
-      g.globalAlpha = 0.92;
-      g.fillText(String(s.combo), L.cx, comboY);
-      g.shadowBlur = 0;
-      g.font = `700 ${Math.round(L.h * 0.034)}px ${FONT}`;
-      g.fillStyle = ap ? '#ffd23a' : 'rgba(180,240,255,0.85)';
-      g.fillText('COMBO', L.cx, comboY + L.h * 0.05);
+      const sc = spring(now - this.comboAt, 1.14, 24, 30) * (1 + ms * 0.15);
+      g.globalAlpha = 0.95;
+      this.number(ap ? this.digitsComboAP : this.digitsCombo, s.combo, cp.x, cp.y, 0.5, sc);
+      this.sprite(ap ? this.comboLabelAP : this.comboLabel, cp.x, cp.y + cp.size * 0.66, 1);
       g.globalAlpha = 1;
       if (ms > 0) {
         g.globalCompositeOperation = 'lighter';
@@ -1088,7 +1597,7 @@ export class Renderer {
         g.strokeStyle = ap ? '#ffd23a' : '#ff4fb8';
         g.lineWidth = 3 * ms;
         g.beginPath();
-        g.ellipse(L.cx, comboY - size * 0.35, size * (0.9 + (1 - ms) * 1.4), size * (0.45 + (1 - ms) * 0.6), 0, 0, Math.PI * 2);
+        g.ellipse(cp.x, cp.y, cp.size * (0.9 + (1 - ms) * 1.2), cp.size * (0.45 + (1 - ms) * 0.5), 0, 0, Math.PI * 2);
         g.stroke();
         g.globalAlpha = 1;
         g.globalCompositeOperation = 'source-over';
@@ -1096,55 +1605,37 @@ export class Renderer {
     }
     const bAge = now - this.broken.at;
     if (bAge < 0.5 && s.combo < 2) {
-      g.globalAlpha = 1 - bAge / 0.5;
-      g.font = `900 ${Math.round(L.h * 0.12 * (1 - bAge * 0.3))}px ${FONT}`;
-      g.fillStyle = '#9aa0b8';
-      g.fillText(String(this.broken.value), L.cx, comboY + bAge * bAge * 160);
+      g.globalAlpha = 0.6 * (1 - bAge / 0.5);
+      this.number(this.digitsCombo, this.broken.value, cp.x, cp.y + bAge * bAge * 160, 0.5, 1 - bAge * 0.3);
       g.globalAlpha = 1;
     }
 
-    // Judgement pop, just above the line: it snaps in slightly big, settles, then lifts and fades.
-    // A MISS is grey and sinks instead.
-    const age = now - this.popup.at;
-    if (age < 0.5) {
-      const k = Math.min(1, age / 0.09);
-      const settle = 1 + 0.32 * (1 - k) * (1 - k) - 0.05 * Math.sin(Math.min(1, age / 0.18) * Math.PI);
-      const out = age > 0.34 ? (age - 0.34) / 0.16 : 0;
-      const y = L.yJ - (L.yJ - L.yF) * 0.2 + (this.popup.miss ? out * 10 : -out * 8);
-      g.globalAlpha = 1 - out;
-      g.font = `900 ${Math.round(L.h * 0.07 * settle)}px ${FONT}`;
-      g.fillStyle = this.popup.color;
-      g.shadowColor = this.popup.color;
-      g.shadowBlur = this.popup.miss ? 0 : 12 + 10 * (1 - k);
-      g.fillText(this.popup.text, L.cx, y);
-      g.shadowBlur = 0;
-      if (this.popup.sub) {
-        const w = g.measureText(this.popup.text).width;
-        g.textAlign = 'left';
-        g.font = `700 ${Math.round(L.h * 0.034)}px ${FONT}`;
-        g.fillStyle = this.popup.subColor;
-        g.fillText(this.popup.sub, L.cx + w / 2 + 8, y - L.h * 0.012);
-        g.textAlign = 'center';
-      }
-      g.globalAlpha = 1;
-    }
-
-    // Cue banner (tutorials) and countdown.
+    // ---- tutorial cues, the intro banner and the resume countdown ----
+    g.textAlign = 'center';
     if (v.cue) {
       g.font = `700 ${Math.round(L.h * 0.05)}px ${FONT}`;
+      const tw = g.measureText(v.cue).width;
+      const cy = L.yF + (L.yJ - L.yF) * 0.18;
+      g.fillStyle = 'rgba(8,3,24,0.72)';
+      roundRect(g, L.cx - tw / 2 - 16, cy - L.h * 0.04, tw + 32, L.h * 0.08, 10);
+      g.fill();
       g.fillStyle = '#ffffff';
-      g.shadowColor = '#ff4fb8';
-      g.shadowBlur = 14;
-      g.fillText(v.cue, L.cx, L.yF + (L.yJ - L.yF) * 0.18);
-      g.shadowBlur = 0;
+      g.fillText(v.cue, L.cx, cy + 1);
     }
     if (v.countdown != null) {
-      g.font = `900 ${Math.round(L.h * 0.2)}px ${FONT}`;
-      g.fillStyle = '#ffffff';
-      g.shadowColor = '#2bd9ff';
-      g.shadowBlur = 20;
-      g.fillText(String(v.countdown), L.cx, L.yF + (L.yJ - L.yF) * 0.55);
-      g.shadowBlur = 0;
+      const cy = L.yF + (L.yJ - L.yF) * 0.5;
+      const ph = 1 - (now % 0.5) / 0.5;
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.5 * ph;
+      g.strokeStyle = '#2bd9ff';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(L.cx, cy, L.h * (0.12 + 0.05 * (1 - ph)), 0, Math.PI * 2);
+      g.stroke();
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+      this.number(this.digitsBig, v.countdown, L.cx, cy, 0.5);
     }
+    g.textBaseline = 'alphabetic';
   }
 }
