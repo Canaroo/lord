@@ -35,13 +35,20 @@ export interface Layout {
 }
 
 const S_FAR = 0.17;
+/** Share of the screen height kept below the judgement line (system-gesture guard). */
+export const GESTURE_BOTTOM = 0.24;
+/** Pixels kept free at each side of the highway at the line (system back-swipe guard). */
+export const GESTURE_SIDE = 48;
 
 export function makeLayout(w: number, h: number, dpr: number, insets: Insets): Layout {
   const left = insets.l, right = w - insets.r;
   const cx = (left + right) / 2;
-  const yJ = h - Math.max(insets.b, 0) - h * 0.17;
+  // The line stays well clear of the bottom edge, where Android's home and switch-apps swipes
+  // start: a flick (diagonal ones especially) that begins there can leave the game.
+  const yJ = h - Math.max(Math.max(insets.b, 0) + h * 0.17, h * GESTURE_BOTTOM);
   const yF = Math.max(insets.t * 0.4, 0) + h * 0.05;
-  const wJ = Math.min(right - left - 36, h * 1.95);
+  // ...and the highway clear of the side edges, where the back swipe starts.
+  const wJ = Math.min(right - left - 36, w - 2 * GESTURE_SIDE, h * 1.95);
   const K = 1 / S_FAR - 1;
   return {
     w, h, dpr, insets, cx, yJ, yF, wJ, K, sFar: S_FAR,

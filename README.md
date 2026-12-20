@@ -168,6 +168,9 @@ Pushes to the default branch deploy to GitHub Pages through `.github/workflows/p
 
 ## Versions
 
+- **2.6.2**: the judgement line sits higher (at least 24% of the screen above the bottom edge,
+  was 17%) and the highway keeps 48 px clear of each side, so flicks, diagonal ones especially,
+  start away from where Android's home, switch-apps and back swipes begin.
 - **2.6.1**: on Android the game goes full screen (navigation bar hidden) every time a song
   starts, restarts or resumes, in Chrome and in the installed app, so a flick near the screen edge
   only shows the system bar instead of leaving the game. If full screen drops mid-song, the song
