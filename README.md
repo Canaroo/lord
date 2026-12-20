@@ -168,6 +168,10 @@ Pushes to the default branch deploy to GitHub Pages through `.github/workflows/p
 
 ## Versions
 
+- **2.6.1**: on Android the game goes full screen (navigation bar hidden) every time a song
+  starts, restarts or resumes, in Chrome and in the installed app, so a flick near the screen edge
+  only shows the system bar instead of leaving the game. If full screen drops mid-song, the song
+  pauses.
 - **2.6.0**: a look-and-feel pass (no changes to judging, scoring or charts; the style sheet is
   [docs/STYLE.md](docs/STYLE.md)). Glossy bevelled notes that differ by shape as well as colour,
   a dimmable stage behind a glassy highway with beat lines running down it, lane beams while a

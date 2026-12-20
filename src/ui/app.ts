@@ -78,6 +78,9 @@ export class App {
       else if (this.session) this.lockScreen();
     });
     window.addEventListener('pagehide', () => this.session?.pause());
+    // Full screen dropped mid-song (a system gesture got through): pause, so the song doesn't run
+    // on unprotected; RESUME goes back to full screen.
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.session && !this.session.paused) this.session.pause(); });
     matchMedia('(orientation: portrait)').addEventListener('change', (e) => { if (e.matches) this.session?.pause(); });
     window.addEventListener('popstate', () => this.back());
     window.addEventListener('online', () => this.flushPending());
@@ -137,11 +140,18 @@ export class App {
     }, { once: true });
   }
 
+  /**
+   * Android: full screen with the navigation bar hidden (immersive). There, a swipe from a screen
+   * edge first only shows the system bars, so a flick that starts near the edge can't send the
+   * game home or back. Called on every tap that starts or resumes a song (it must run inside the
+   * tap), in Chrome and in the installed app alike, since leaving the game (or a back swipe)
+   * drops full screen. iPhones have no full screen for pages: they get the landscape lock only.
+   */
   private goFullscreen() {
-    const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
     const d = document.documentElement;
-    if (!standalone && d.requestFullscreen && !document.fullscreenElement && /Android/i.test(navigator.userAgent)) {
-      d.requestFullscreen({ navigationUI: 'hide' }).then(() => this.lockLandscape()).catch(() => {});
+    const already = !!document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches;
+    if (!already && d.requestFullscreen && /Android/i.test(navigator.userAgent)) {
+      d.requestFullscreen({ navigationUI: 'hide' }).then(() => this.lockLandscape()).catch(() => this.lockLandscape());
     } else this.lockLandscape();
   }
 
@@ -536,7 +546,7 @@ export class App {
     const e = this.entry();
     if (!e) return;
     Audio.unlock();
-    this.lockLandscape();
+    this.goFullscreen();
     this.stopPreview();
     unmount('drawer');
     const ready = musicReady(e);
@@ -588,6 +598,7 @@ export class App {
   private retry() {
     if (!this.current) return;
     Audio.unlock();
+    this.goFullscreen();
     this.begin({ ...this.current, compiled: this.compileFor(this.current.chart) });
   }
 
@@ -617,7 +628,11 @@ export class App {
       </div></div>`, 'screen pause-screen');
     bindSettings(el, () => this.settings, (p) => this.changeSettings(p));
     actions(el, {
-      resume: () => { if (matchMedia('(orientation: portrait)').matches) { toast('Turn the phone sideways first.'); return; } this.session?.resume(); },
+      resume: () => {
+        if (matchMedia('(orientation: portrait)').matches) { toast('Turn the phone sideways first.'); return; }
+        this.goFullscreen();
+        this.session?.resume();
+      },
       retry: () => this.retry(),
       quit: () => { const practice = !!this.calib; this.endSession(); this.calib = null; if (practice) this.options(); else this.select(); },
     });
