@@ -49,7 +49,7 @@ export function validateChart(c: ChartFile): string[] {
           if (k > 0 && !(p.beat > pts[k - 1].beat)) errors.push(`${where}: waypoint beats must increase`);
           if (p.ease != null && !EASES.includes(p.ease)) errors.push(`${where}: unknown ease ${p.ease}`);
         });
-        if (n.end != null && !['release', 'trace', 'flick'].includes(n.end)) errors.push(`${where}: end must be release, trace or flick`);
+        if (n.end != null && !['release', 'timed', 'trace', 'flick'].includes(n.end)) errors.push(`${where}: end must be release, timed, trace or flick`);
         if (n.endDir != null && !DIRS.includes(n.endDir)) errors.push(`${where}: endDir must be up, left or right`);
         if (n.start != null && !['tap', 'trace'].includes(n.start)) errors.push(`${where}: start must be tap or trace`);
         heads.push({ beat: pts[0].beat, lane: pts[0].lane, width: pts[0].width, where });

@@ -238,6 +238,8 @@ button:disabled { opacity: 0.35; cursor: default; }
 .diff[data-d='hard'] { --dc: #ffd23a; }
 .diff[data-d='expert'] { --dc: #ff4f6a; }
 .diff[data-d='master'] { --dc: #c77dff; }
+.diff[data-d='overdrive'] { --dc: #ff7a2e; }
+.diff[data-d='overdrive'] .dn { letter-spacing: 0.02em; }
 .diff .lv, .diff .dn { color: var(--dc); }
 .diff.sel { border-color: var(--dc); background: color-mix(in srgb, var(--dc) 22%, rgba(16, 8, 40, 0.9)); box-shadow: 0 0 14px color-mix(in srgb, var(--dc) 55%, transparent); }
 .diff.sel .lv, .diff.sel .dn { color: #fff; }

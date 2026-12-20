@@ -1,7 +1,7 @@
 # Beat Frets chart format (`beatfrets-chart/1`)
 
 One chart is one difficulty of one song, as JSON. The game ships them for the song pack in
-`public/charts/<song>.json` (all five difficulties of a song in one file:
+`public/charts/<song>.json` (all six difficulties of a song in one file:
 `{ "song": "<id>", "charts": { "easy": {…}, "normal": {…}, … } }`), and builds the same shape in the
 phone for imported MP3s. Types: `src/chart/schema.ts`. Checks: `src/chart/validate.ts`.
 
@@ -42,8 +42,8 @@ Seconds for a beat come from the tempo map (`TempoMap` in `src/chart/compile.ts`
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `difficulty` | yes | `easy`, `normal`, `hard`, `expert` or `master`. |
-| `level` | yes | 1–40, shown on the difficulty buttons. The pack runs about 5–9 (Easy) to 26–33 (Master). |
+| `difficulty` | yes | `easy`, `normal`, `hard`, `expert`, `master` or `overdrive`. |
+| `level` | yes | 1–40, shown on the difficulty buttons. The pack runs about 5–9 (Easy) to 27–33 (Master) and 32–37 (Overdrive). |
 | `fever` | no | Beat spans where the visuals escalate (brighter road, gold rails). Never changes note colours. |
 | `cues` | no | Short text shown above the highway at a beat (tutorials). |
 | `endBeat` | no | When the song is over, if it's earlier than the audio's end. |
@@ -103,7 +103,7 @@ first's lane and width to the next's along `ease` (set on the earlier one): `lin
 | Field | Values | Meaning |
 | --- | --- | --- |
 | `start` | `tap` (default), `trace` | Tap the head, or just have a finger there. |
-| `end` | `release` (default), `trace`, `flick` | How it finishes. `release` and `trace` need the finger on the ribbon to (nearly) the end; lifting early only loses the rest. `flick` wants a swipe at the end, in `endDir`. |
+| `end` | `release` (default), `timed`, `trace`, `flick` | How it finishes. `release` (thin end): stay on to (nearly) the end, then let go whenever; lifting early only loses the rest. `timed` (solid outlined cap): let go right on the end; the lift is judged like a tap on 1.5× the windows (PERFECT ±62.5 ms … BAD ±187.5 ms), lifting before that window is a MISS and still holding after it is BAD. `trace`: a finger on the ribbon at the end. `flick`: a swipe at the end, in `endDir`. A ribbon counts as covered by any finger on it, so two holds can cross (each thumb keeps the ribbon on its side) and a hold can be handed from one thumb to the other. |
 | `critical` | `true` | A gold hold: head, ticks and end all count as critical. |
 
 Ticks (every half beat, plus tick waypoints) score while any finger covers the ribbon. A finger
@@ -117,7 +117,7 @@ chord is just several notes at one beat; they mustn't overlap.
 
 ## Rules the validator enforces
 
-- `format` is `beatfrets-chart/1`; `difficulty` is one of the five; `level` is 1–40.
+- `format` is `beatfrets-chart/1`; `difficulty` is one of the six; `level` is 1–40.
 - `lane` 0–11, `width` 1–12, `lane` + `width` ≤ 12, on every note and waypoint.
 - Holds have at least 2 waypoints with increasing beats; eases, `start`, `end` and `endDir` are
   known values.
@@ -140,7 +140,7 @@ the song plays on, and a RETRY chip appears. Grades: S ≥ 95% of the maximum, A
 
 ## Making charts
 
-- **Pack songs**: `npm run build-charts` generates all five difficulties from the song data in
+- **Pack songs**: `npm run build-charts` generates all six difficulties from the song data in
   `src/songs/pack.js` (`src/chart/generate.ts`), and `npm test` checks the committed files are
   current. `npm run song-stats` prints levels and the technique mix; `npm run chart-report`
   checks every chart against the player-feedback rules in [FEEDBACK.md](FEEDBACK.md) (notes on the

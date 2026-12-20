@@ -34,13 +34,34 @@ game checks automatically rather than something we hope stays fixed.
 | **R2** | RHY | The same music gets the same rhythm: a bar that sounds exactly like an earlier one gets the same note timings. | ≥85% of repeated bars, every chart (currently 99–100%) | `quality.test.ts` |
 | **R3** | PLC | Both thumbs work: notes spread across the highway and don't live in the middle. | Centre third (sublanes 4–8) ≤45% of notes (Easy ≤60%); each side ≥30%; no 2-bar stretch of 6+ notes all in the centre | `quality.test.ts`; e2e **import** |
 | **R4** | PLC | Notes don't pile on the same spot: the next note within a beat moves, unless the music repeats the very same sound (and then at most twice in a row). Chords are fine. | ≤10% of notes | `quality.test.ts`; e2e **import** |
-| **R5** | TYP | Traces are rare highlights. | None on Easy–Hard; Expert/Master at most one trace run per section (16 bars for imports), runs at least 16 bars apart, at most one trace-style hold start/end in any 16 bars | `quality.test.ts`; e2e **import** |
+| **R5** | TYP | Traces are rare highlights. | None on Easy–Hard; Expert and up at most one trace run per section (16 bars for imports), runs at least 16 bars apart, at most one trace-style hold start/end in any 16 bars | `quality.test.ts`; e2e **import** |
 | **R6** | TYP / VIS | Flicks point only straight up, up-left or up-right, and look unlike every other note. | No other direction in any chart; arrows drawn at 0° or ±40°; flick bars hot magenta with a white outline | `quality.test.ts`, `judge.test.ts`; screenshots |
 | **R7** | RHY | A note meets the line when its beat is heard. | Charts within 10 ms of the audio's onsets; notes drawn one display frame ahead; e2e **sync** mean error <15 ms | e2e **sync**; one-off onset check (2.2.0) |
 | **R8** | DIF | Room for mistakes grows with the song's length. | PERFECT heals 2, GREAT 1; ~20 spread misses survivable in 300 notes, ~55 in 1,800 | `judge.test.ts` |
 | **R9** | VIS | Notes are thick enough to read at a glance, not slivers. | 0.42 of a lane tall, at most 7.5% of the screen | `engine.test.ts` (layout); screenshots |
+| **R10** | RHY | Loudest sound wins: a loud hit (the loudest sound within half a bar either side) gets a note whenever there's room for one: no thumb on a hold, and no note on an equally loud hit closer than the tier's spacing. | Pack charts: Easy ≥80%, Normal ≥85%, Hard ≥90%, Expert ≥93%, Master/Overdrive ≥95% (currently 97–100%). Imports: ≥60% | `quality.test.ts`; e2e **import** |
+| **R11** | RHY | No notes on quiet moments: a note sits on a sound at least 0.7× as loud as the loudest one around it. Quieter melody notes come in only from Master up. | Easy ≤2%, Normal ≤5%, Hard/Expert ≤6% (currently 0%); Master ≤35%, Overdrive ≤40% (currently 16%). Imports: Easy/Normal ≤10% | `quality.test.ts`; e2e **import** |
+| **R12** | TYP | Two kinds of hold end, and crossings, at the right tiers. A *timed* end (solid outlined cap) is judged on the lift, 1.5× the tap windows; a *let-go-whenever* end (thin) only needs you on it to the end. Crossing holds swap sides; a hand-off crosses to the far side for the other thumb. | Timed ends from Hard up, and a chart with 6+ holds has both kinds; crossings and hand-offs from Expert up only | `quality.test.ts`, `judge.test.ts`; e2e **play** (Note Lab) |
+| **R13** | DIF | Each difficulty is clearly harder than the one below. | Pack average notes per second ≥1.15× the tier below (currently 1.6 · 2.3 · 3.2 · 3.8 · 4.9 · 5.8) | `npm run chart-report` |
 
 ## Log
+
+### 2026-12-20, batch 3 → version 2.4.0
+
+Decisions taken with the user before building: notes follow the **loudest sound**; both a harder
+Master **and** a new tier above it; **both** crossing holds and hand-offs; timed releases on
+**Hard and up** with a **looser** window than taps.
+
+| # | Feedback (as given) | Category | Rule | What changed | Before → after |
+| --- | --- | --- | --- | --- | --- |
+| 1 | "Sometimes I feel myself trying to hit a note where that would match with the rhythm that's most prominent in the song and there's just not a note there. Sometimes I'll find that there are notes where there's no heavy rhythm at all and it just throws me off… if I turn off the rhythm, it just feels easier." | RHY | R10, R11 | Notes are now picked loudest first: every sound is weighed against the loudest one within half a bar, the tier keeps those above its bar (0.7 up to Expert, so only the hits that stand out; lower on Master and Overdrive), and they're taken in order of loudness, each only if it keeps the tier's spacing. A loud snare is never dropped for a quieter note beside it, as the old per-beat thresholds could. Imports lean more on the beat, since their loudness can't tell a kick from a bright guitar. | Loud hits with a note (where there was room): Easy 74% → 97%, Normal 89% → 99%, Hard 88% → 99%. Notes on quiet moments: Hard 15% → 0%, Expert 15% → 0% (Master stays 16%: the melody between drum hits, on purpose). All kick/snare hits with a note: Easy 36% → 44%, Hard 76% → 84%. Notes on melody with no drum: Hard 16% → 4%, Expert 14% → 3%. Imported song, quiet notes: Easy 2% → 1%, Normal 8% → 3%, Hard 39% → 25%; loud hits Easy 67% → 68%, Normal 80% → 70%, Hard 100% → 78% (Hard used to note almost everything). |
+| 2 | "A more difficult mode would be good because the hardest mode is pretty lackluster for a hardest mode. It's quite easy in my opinion." | DIF | R13 | Master: tighter spacing (92 → 85 ms), more notes per second allowed, chords on any loud beat, timed releases, crossings and hand-offs; levels 27–33. New **Overdrive** above it: every hit the drums and melody play down to 70 ms apart, the loud ones doubled for both thumbs, more holds under busy taps, narrow notes, big jumps, 70% timed releases, crossings every 4+ bars; levels 32–38. | Master: average level 27.9 → 29.1 (top 31 → 33), peak notes/s 5.8 → 6.5, plus ~14 timed releases, 4 crossings and 5 hand-offs a song. Overdrive: 5.8 notes/s on average, 8.1 at its busiest (Master 4.9 / 6.5), levels 32–37, ~21 timed releases, 6 crossings and 7 hand-offs a song. |
+| 3 | "For the notes, long notes, there should be note crossings so the notes cross into each other. You have to keep fingers on the thing and then switch the fingers." | TYP | R12 | Crossing holds (Expert and up): two ribbons start on opposite sides and swap; each thumb keeps the ribbon on its side. Hand-offs: a ribbon crosses to the far side with a tick in the middle, where the other thumb takes it and the first plays on. Judging already counted any finger on a ribbon; a crossing stays inside one bar so repeated music still charts the same. Note Lab teaches both. | Crossings per song: Expert 1.6, Master 4.0, Overdrive 5.9; hand-offs 3.9 / 4.9 / 6.6. None below Expert. |
+| 4 | "There should be penalties for not releasing at the correct time but you can make those two just separate notes… hold it for the correct amount of time and then release it. There can be other notes where you have to hit it at the right time but also you can just let your finger go off it." | TYP / VIS | R12 | New hold end `timed`: a solid violet cap with a white outline. The lift (the moment no finger covers the ribbon) is judged on 1.5× the tap windows: early or late is GREAT/GOOD/BAD with FAST/LATE, lifting before the window is a MISS, still holding after it is BAD. The thin end stays "let go whenever". Hard and up mix both, evenly spread. Note Lab teaches the difference. | Timed / let-go ends per song: Hard 6 / 10, Expert 9 / 10, Master 14 / 11, Overdrive 21 / 8. Note Lab played by the bot: both timed releases PERFECT. |
+
+**Known limit (DIF):** charts can only be as dense as the music. A slow song (Pixel Overture, 104
+BPM) has about 2.3 drum and melody hits a second, so its Overdrive is mostly doubles and holds at
+level 32, while fast songs reach 37. Harder songs (more BPM, busier drums) are the way to go higher.
 
 ### 2026-12-20, batch 2 → version 2.3.0
 
@@ -55,6 +76,7 @@ game checks automatically rather than something we hope stays fixed.
 **Known limit (RHY):** an imported song is one mixed recording, so bass and guitar can't be told
 apart from drums and melody the way pack songs can. Imports reach ~100% on core sounds on
 Easy/Normal and ~80% on Hard and up (the rest are on bass or guitar hits, never on hats alone).
+In 2.4.0 they give a note to about 70–80% of the loud hits up to Expert (pack charts: 97–100%).
 
 ### 2026-12-20, batch 1 → version 2.2.0
 

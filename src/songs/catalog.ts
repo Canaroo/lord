@@ -3,7 +3,7 @@
  * charts shipped as JSON), and their own imported MP3s (charts generated on the device).
  */
 import { BeatAnalyzer } from '../analysis/analyzer.js';
-import { generate } from '../chart/generate.ts';
+import { GENERATOR_VERSION, generate } from '../chart/generate.ts';
 import type { Difficulty, SongCharts } from '../chart/schema.ts';
 import { DIFFICULTIES } from '../chart/schema.ts';
 import { validateChart } from '../chart/validate.ts';
@@ -56,7 +56,9 @@ export async function mySongs(): Promise<SongEntry[]> {
   const list = await Library.list().catch(() => []);
   const out: SongEntry[] = [];
   for (const m of list) {
-    const charts = await Library.charts(m.key);
+    const stored = await Library.charts(m.key);
+    // Charts from an older generator are written again from the saved audio on next play.
+    const charts = stored && stored.gen === GENERATOR_VERSION ? stored : null;
     const levels: SongEntry['levels'] = {};
     if (charts) for (const d of DIFFICULTIES) if (charts.charts[d]) levels[d] = charts.charts[d]!.level;
     out.push({
@@ -81,7 +83,7 @@ export async function chartsFor(entry: SongEntry, onProgress?: (k: number, what:
     charts = (await res.json()) as SongCharts;
   } else {
     charts = await Library.charts(entry.id);
-    if (!charts) {
+    if (!charts || charts.gen !== GENERATOR_VERSION) {
       const bytes = await Library.bytes(entry.id);
       if (!bytes) throw new Error('That song is no longer saved on this device.');
       const r = await analyzeBytes(entry.id, entry.title, bytes, onProgress);
@@ -196,7 +198,7 @@ async function analyzeBytes(key: string, title: string, bytes: ArrayBuffer, onPr
   const analysis = await BeatAnalyzer.analyze(channels, buf.sampleRate, (k) => onProgress?.(0.15 + k * 0.7, 'Listening for the beat…'));
   if (analysis.beats.length < 16 || analysis.onsets.length < 32) throw new Error("Couldn't find a steady beat in that song.");
   onProgress?.(0.9, 'Writing the charts…');
-  const charts: SongCharts = { song: 'mp3:' + key, charts: {} };
+  const charts: SongCharts = { song: 'mp3:' + key, gen: GENERATOR_VERSION, charts: {} };
   for (const d of DIFFICULTIES) {
     const chart = generate({ song: 'mp3:' + key, title, analysis }, d);
     if (!validateChart(chart).length && chart.notes.length >= 8) charts.charts[d] = chart;

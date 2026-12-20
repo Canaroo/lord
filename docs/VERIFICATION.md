@@ -13,8 +13,9 @@ with `npm test` (seconds) and `npm run e2e` (about 6 minutes; `E2E_ONLY=<section
 | Flick direction, swipe-on-tap, slide-into-flick | `judge.test.ts`, `engine.test.ts` | The flick detector fires once per stroke and re-arms; diagonal left/right take a swipe within 55° of the arrow that leans their way (straight up is the wrong way). |
 | Traces | `judge.test.ts`; e2e **play** | Any touch is PERFECT, awarded on the beat. |
 | Life-out: no dead end | `judge.test.ts`; e2e **flow** | The score freezes, the song plays on, the RETRY chip restarts with full life. |
-| Charts follow the player-feedback rules R1–R6 ([FEEDBACK.md](FEEDBACK.md)) | `quality.test.ts`; `npm run chart-report` | Every pack chart: notes on kick/snare/melody, never hats alone; repeated music gets the same rhythm; sides used, not the middle; no stacking; traces rare; flicks only up or diagonal. Bad charts are shown to be caught. |
-| Imported songs | e2e **import** | A pack song rendered to WAV goes through the real file import; its beats must match the song's (100%), notes land on its sounds, and all five charts pass the rules. |
+| Charts follow the player-feedback rules R1–R6 and R10–R13 ([FEEDBACK.md](FEEDBACK.md)) | `quality.test.ts`; `npm run chart-report` | Every pack chart: notes on kick/snare/melody, never hats alone; loud hits get notes and quiet moments don't (up to Expert); repeated music gets the same rhythm; sides used, not the middle; no stacking; traces rare; flicks only up or diagonal; timed releases from Hard, crossings and hand-offs from Expert; each tier busier than the one below. Bad charts are shown to be caught. |
+| Imported songs | e2e **import** | A pack song rendered to WAV goes through the real file import; its beats must match the song's (100%), notes land on its sounds and its loud hits (≥60%), Easy/Normal stay off quiet moments (≤10%), and all six charts pass the rules. |
+| Timed releases, crossings, hand-offs | `judge.test.ts`; e2e **play** (Note Lab) | A timed end is judged on the lift (1.5× windows): early/late grade, MISS before the window, BAD when held past it; let-go-whenever ends ignore when you lift. Two crossing ribbons and a hand-off between thumbs play all PERFECT, in unit tests and with the bot's real touches. |
 | Life scales with song length | `judge.test.ts` | PERFECT heals 2, GREAT 1, up to full; misses spread evenly: a 300-note chart survives about 20, an 1,800-note chart about 55. |
 | Charts match the music | one-off browser check (2.2.0) | Four pack songs rendered and their onsets measured: every note's sound starts 5–8 ms after its chart time (instrument attack), so the charts sit on the beat. |
 | **Drift at different speeds and offsets** | e2e **sync** | Note Lab at speed 3.0 / offset 0 and speed 11.5 / offset +80 ms, played by the bot. The mean hit error must stay within 15 ms from the first third of the song to the last, and the song clock within 25 ms of the audio clock (measured ~0 ms). |
@@ -23,7 +24,7 @@ with `npm test` (seconds) and `npm run e2e` (about 6 minutes; `E2E_ONLY=<section
 | **Safe areas** | e2e **layout** | With insets of 47 px left/right and 21 px bottom (an iPhone in landscape), the highway, pause button and select-screen buttons stay clear of the notch and home bar. |
 | Highway geometry, note speed 1.0–12.0 | `engine.test.ts` | The line and far end land where drawn; touches map back to the right sublane; travel time falls with speed. |
 | Audio clock smoothing | `engine.test.ts` | Jittery 10 ms clock steps give a smooth, never-backwards song time; `getOutputTimestamp` is used when present. |
-| Every chart valid; levels climb; Master uses every technique; files current | `tests/unit/chart.test.ts` | All 27 songs × 5 difficulties, Note Lab, and a fresh build compared with `public/charts/`. |
+| Every chart valid; levels climb; Master uses every technique; files current | `tests/unit/chart.test.ts` | All 27 songs × 6 difficulties, Note Lab, and a fresh build compared with `public/charts/`. |
 | Results, quick retry, options that stick, pause button by touch | e2e **play**, **flow** | |
 | Offline play | e2e **offline** | After one visit the service worker serves the game, charts and fonts with the network off. |
 
@@ -48,6 +49,6 @@ Android phone, installed to the home screen:
       sits above the home indicator.
 - [ ] **Turning**: rotating to portrait mid-song pauses and shows the overlay.
 - [ ] **Wake Lock**: the screen doesn't dim during a long song.
-- [ ] **Import**: MY MUSIC → IMPORT an MP3; it builds five charts and plays.
+- [ ] **Import**: MY MUSIC → IMPORT an MP3; it builds six charts and plays.
 - [ ] **Offline**: airplane mode, open from the home screen, play a pack song.
 - [ ] **Frame rate**: a busy Master chorus stays smooth; on an older phone try Quality: BALANCED.

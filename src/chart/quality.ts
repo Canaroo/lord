@@ -6,7 +6,7 @@
  * Each rule has an id (R1, R2…) that the feedback log refers to.
  */
 import { TempoMap } from './compile.ts';
-import type { SectionInfo } from './generate.ts';
+import { TIERS, type SectionInfo } from './generate.ts';
 import type { ChartFile, ChartNote, Difficulty } from './schema.ts';
 import { SUBLANES } from './schema.ts';
 
@@ -16,6 +16,8 @@ export interface Sound { t: number; inst: string; midi?: number }
 /** Instruments a player taps along to. Hats and background parts never carry a note alone. */
 export const CORE_SOUNDS = new Set(['kick', 'snare', 'lead', 'tom', 'crash', 'conga', 'clave']);
 const HATS = new Set(['hat', 'ohat']);
+/** R11: a moment under this share of the loudest sound around it is off the main hits. */
+export const QUIET = 0.7;
 
 export interface QualityInput {
   chart: ChartFile;
@@ -23,6 +25,11 @@ export interface QualityInput {
   sounds?: Sound[];
   /** Song sections in beats; without them every 16 bars counts as a section. */
   sections?: SectionInfo[];
+  /**
+   * How loud each moment is (the analysis onsets: `c` what carries the rhythm, else `s`);
+   * enables the loudness rules R10 and R11.
+   */
+  onsets?: { t: number; s: number; c?: number }[];
   /** How close (s) a note must be to a sound to be on it: exact for pack charts, looser for imports, whose beat grid is tracked. */
   tolerance?: number;
 }
@@ -53,6 +60,19 @@ export interface Quality {
   /** R2: of bars whose music repeats an earlier bar exactly, the share whose note rhythm repeats too. */
   consistency?: number;
   repeatedBars?: number;
+  /** R10: of the loud hits (the loudest sound within half a bar) with room for a note, the share that get one. */
+  loudCovered?: number;
+  loudHits?: number;
+  /** R11: share of notes on a moment under QUIET × the loudest sound around it, or on no sound. */
+  quietNotes?: number;
+  /** R12: timed-release hold ends, let-go-whenever ends, crossing hold pairs, hand-off holds. */
+  timedEnds: number;
+  freeEnds: number;
+  crossings: number;
+  handoffs: number;
+  /** R13: notes per second over the whole chart, and in its busiest 5 seconds. */
+  nps: number;
+  peakNps: number;
 }
 
 interface Head { beat: number; t: number; lane: number; width: number; type: string }
@@ -68,7 +88,7 @@ function headsOf(chart: ChartFile, tm: TempoMap): Head[] {
   return out.sort((a, b) => a.beat - b.beat || a.lane - b.lane);
 }
 
-export function measure({ chart, sounds, sections, tolerance = 0.006 }: QualityInput): Quality {
+export function measure({ chart, sounds, sections, onsets, tolerance = 0.006 }: QualityInput): Quality {
   const tm = new TempoMap(chart.bpmEvents, chart.offset);
   const heads = headsOf(chart, tm);
   const n = Math.max(1, heads.length);
@@ -136,6 +156,27 @@ export function measure({ chart, sounds, sections, tolerance = 0.006 }: QualityI
     const win = sided.filter((h) => h.beat >= start && h.beat < start + 8);
     if (win.length >= 6 && win.every((h) => mid(h) > 4 && mid(h) < 8)) centreStretches++;
   }
+  // R12: hold kinds. A crossing: two holds starting together whose ribbons swap sides.
+  const holds = (chart.notes as ChartNote[]).filter((x): x is Extract<ChartNote, { type: 'hold' }> => x.type === 'hold');
+  const side = (lane: number, width: number) => Math.sign(lane + width / 2 - SUBLANES / 2);
+  // Swaps sides: starts on one side and ends well over on the other (2.5+ sublanes past the middle),
+  // further than a thumb reaches from its own half.
+  const swaps = (x: (typeof holds)[number]) => {
+    const a = x.waypoints[0], b = x.waypoints[x.waypoints.length - 1];
+    return side(a.lane, a.width) !== 0 && side(a.lane, a.width) === -side(b.lane, b.width) && Math.abs(b.lane + b.width / 2 - SUBLANES / 2) >= 2.5;
+  };
+  let crossings = 0, handoffs = 0;
+  for (const x of holds) {
+    if (!swaps(x)) continue;
+    const partner = holds.some((o) => o !== x && o.waypoints[0].beat === x.waypoints[0].beat && swaps(o) && side(o.waypoints[0].lane, o.waypoints[0].width) !== side(x.waypoints[0].lane, x.waypoints[0].width));
+    if (partner) crossings += 0.5; else handoffs++;
+  }
+  // R13: density.
+  const times = heads.map((h) => h.t);
+  let peak = 0;
+  for (let i = 0, j = 0; i < times.length; i++) { while (times[i] - times[j] > 5) j++; peak = Math.max(peak, (i - j + 1) / 5); }
+  const nps = times.length > 1 ? times.length / Math.max(30, times[times.length - 1] - times[0]) : 0;
+
   const q: Quality = {
     heads: heads.length,
     centre: sided.filter((h) => mid(h) > 4 && mid(h) < 8).length / ns,
@@ -149,7 +190,64 @@ export function measure({ chart, sounds, sections, tolerance = 0.006 }: QualityI
     minRunGapBars,
     traceHoldsPer16Bars: traceHolds,
     badFlicks,
+    timedEnds: holds.filter((x) => x.end === 'timed').length,
+    freeEnds: holds.filter((x) => !x.end || x.end === 'release').length,
+    crossings: Math.round(crossings),
+    handoffs,
+    nps,
+    peakNps: peak,
   };
+
+  if (onsets && onsets.length) {
+    // R10, R11: loudness. Each moment's loudness next to the loudest within half a bar either side.
+    const pts = onsets.map((o) => ({ t: o.t, p: o.c ?? o.s })).filter((o) => o.p > 0).sort((a, b) => a.t - b.t);
+    const rel: number[] = [];
+    for (let i = 0, j0 = 0, j1 = 0; i < pts.length; i++) {
+      const w = 2 * tm.secondsPerBeat(tm.beat(pts[i].t)) + 0.001;
+      while (pts[j0].t < pts[i].t - w) j0++;
+      if (j1 < i) j1 = i;
+      while (j1 + 1 < pts.length && pts[j1 + 1].t <= pts[i].t + w) j1++;
+      let ref = 0;
+      for (let k = j0; k <= j1; k++) ref = Math.max(ref, pts[k].p);
+      rel.push(pts[i].p / Math.max(0.35, ref));
+    }
+    const nearest = (arr: number[], t: number) => {
+      let lo = 0, hi = arr.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < t) lo = m + 1; else hi = m; }
+      let best = Infinity;
+      if (lo < arr.length) best = arr[lo] - t;
+      if (lo > 0) best = Math.min(best, t - arr[lo - 1]);
+      return best;
+    };
+    const headT = [...new Set(times)].sort((a, b) => a - b);
+    const spans = holds.map((x) => [tm.time(x.waypoints[0].beat), tm.time(x.waypoints[x.waypoints.length - 1].beat)]);
+    const gap = TIERS[chart.difficulty]?.minGap ?? 0.1;
+    const ptT = pts.map((o) => o.t);
+    /** How loud the moment at t is (relative), or -1 when no sound is there. */
+    const relAt = (t: number) => {
+      let lo = 0, hi = ptT.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (ptT[m] < t - tolerance) lo = m + 1; else hi = m; }
+      let best = -1;
+      for (let k = lo; k < ptT.length && ptT[k] <= t + tolerance; k++) best = Math.max(best, rel[k]);
+      return best;
+    };
+    const headRel = headT.map(relAt);
+    let loud = 0, covered = 0;
+    pts.forEach((o, i) => {
+      if (rel[i] < 0.95 || o.p < 0.3) return;
+      const d = nearest(headT, o.t);
+      if (d <= tolerance) { loud++; covered++; return; }
+      // No room: a thumb is on a hold, or a note on an equally loud hit sits closer than the tier allows.
+      if (spans.some(([a, b]) => o.t > a + tolerance && o.t <= b + 0.05)) return;
+      let lo = 0, hi = headT.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (headT[m] < o.t - gap) lo = m + 1; else hi = m; }
+      for (let k = lo; k < headT.length && headT[k] < o.t + gap; k++) if (headRel[k] >= rel[i] - 0.05) return;
+      loud++;
+    });
+    q.loudHits = loud;
+    q.loudCovered = loud ? covered / loud : 1;
+    q.quietNotes = headT.length ? headRel.filter((r) => r < QUIET).length / headT.length : 0;
+  }
 
   if (sounds) {
     let core = 0, hat = 0;
@@ -180,15 +278,23 @@ export function measure({ chart, sounds, sections, tolerance = 0.006 }: QualityI
 }
 
 /** The rules' limits, per difficulty. */
+const per = (easy: number, normal: number, hard: number, expert: number, master: number, overdrive: number): Record<Difficulty, number> => ({ easy, normal, hard, expert, master, overdrive });
 export const RULES = {
-  /** R1 */ onCore: { easy: 0.95, normal: 0.95, hard: 0.9, expert: 0.9, master: 0.9 } as Record<Difficulty, number>,
+  /** R1 */ onCore: per(0.95, 0.95, 0.9, 0.9, 0.9, 0.9),
   /** R2 */ consistency: 0.85,
-  /** R3 */ centreMax: { easy: 0.6, normal: 0.45, hard: 0.45, expert: 0.45, master: 0.45 } as Record<Difficulty, number>,
+  /** R3 */ centreMax: per(0.6, 0.45, 0.45, 0.45, 0.45, 0.45),
   /** R3 */ sideMin: 0.3,
   /** R4 */ stackedMax: 0.1,
-  /** R5 */ traceTiers: new Set<Difficulty>(['expert', 'master']),
+  /** R5 */ traceTiers: new Set<Difficulty>(['expert', 'master', 'overdrive']),
   /** R5 */ traceHoldsPer16Bars: 1,
   /** R5 */ traceRunGapBars: 16,
+  /** R10 */ loudCovered: per(0.8, 0.85, 0.9, 0.93, 0.95, 0.95),
+  /** R11 */ quietMax: per(0.02, 0.05, 0.06, 0.06, 0.35, 0.4),
+  /** R12: timed releases from Hard up; crossings and hand-offs from Expert up. */
+  timedTiers: new Set<Difficulty>(['hard', 'expert', 'master', 'overdrive']),
+  crossTiers: new Set<Difficulty>(['expert', 'master', 'overdrive']),
+  /** R13: each tier this much busier than the one below, on average over the pack (see the report). */
+  stepUp: 1.15,
 };
 
 /** What a chart breaks: one line per rule, empty when it passes. */
@@ -207,5 +313,10 @@ export function problems(q: Quality, difficulty: Difficulty): string[] {
   if (q.minRunGapBars < RULES.traceRunGapBars) out.push(`R5 trace runs only ${q.minRunGapBars} bars apart`);
   if (q.traceHoldsPer16Bars > RULES.traceHoldsPer16Bars) out.push(`R5 ${q.traceHoldsPer16Bars} trace hold starts/ends within 16 bars`);
   if (q.badFlicks) out.push(`R6 ${q.badFlicks} flicks not up / up-left / up-right`);
+  if (q.loudCovered != null && q.loudCovered < RULES.loudCovered[difficulty]) out.push(`R10 loud hits with a note ${pct(q.loudCovered)} < ${pct(RULES.loudCovered[difficulty])}`);
+  if (q.quietNotes != null && q.quietNotes > RULES.quietMax[difficulty]) out.push(`R11 notes on quiet moments ${pct(q.quietNotes)} > ${pct(RULES.quietMax[difficulty])}`);
+  if (!RULES.timedTiers.has(difficulty) && q.timedEnds > 0) out.push(`R12 timed releases on ${difficulty}`);
+  if (!RULES.crossTiers.has(difficulty) && q.crossings + q.handoffs > 0) out.push(`R12 crossings or hand-offs on ${difficulty}`);
+  if (RULES.timedTiers.has(difficulty) && q.timedEnds + q.freeEnds >= 6 && (q.timedEnds === 0 || q.freeEnds === 0)) out.push(`R12 only one kind of hold end (${q.timedEnds} timed, ${q.freeEnds} let-go)`);
   return out;
 }
