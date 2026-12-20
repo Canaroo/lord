@@ -10,9 +10,11 @@ with `npm test` (seconds) and `npm run e2e` (about 5 minutes; `E2E_ONLY=<section
 | Timing windows, criticals, combo bonus cap, grades, max score | `tests/unit/judge.test.ts` | Pure judge tests. |
 | Chords with two thumbs | `judge.test.ts`; e2e **play** | Unit: two fingers on one beat. Browser: the bot presses both thumbs with real multi-touch (`Input.dispatchTouchEvent`); every chord in Note Lab must be PERFECT/GREAT. |
 | Hold + flick, slides, ticks, no punishing release | `judge.test.ts`; e2e **play** | A finger follows a sliding ribbon and swipes at its end; an early release only loses the rest; a cancelled finger hands its hold over. |
-| Flick direction, swipe-on-tap, slide-into-flick | `judge.test.ts`, `engine.test.ts` | The flick detector fires once per stroke and re-arms; left/right want their direction. |
+| Flick direction, swipe-on-tap, slide-into-flick | `judge.test.ts`, `engine.test.ts` | The flick detector fires once per stroke and re-arms; diagonal left/right take a swipe within 55° of the arrow that leans their way (straight up is the wrong way). |
 | Traces | `judge.test.ts`; e2e **play** | Any touch is PERFECT, awarded on the beat. |
 | Life-out: no dead end | `judge.test.ts`; e2e **flow** | The score freezes, the song plays on, the RETRY chip restarts with full life. |
+| Life scales with song length | `judge.test.ts` | PERFECT heals 2, GREAT 1, up to full; misses spread evenly: a 300-note chart survives about 20, an 1,800-note chart about 55. |
+| Charts match the music | one-off browser check (2.2.0) | Four pack songs rendered and their onsets measured: every note's sound starts 5–8 ms after its chart time (instrument attack), so the charts sit on the beat. |
 | **Drift at different speeds and offsets** | e2e **sync** | Note Lab at speed 3.0 / offset 0 and speed 11.5 / offset +80 ms, played by the bot. The mean hit error must stay within 15 ms from the first third of the song to the last, and the song clock within 25 ms of the audio clock (measured ~0 ms). |
 | **Pause/resume sync after a tab switch or screen lock** | e2e **sync** | Midway through, the page is hidden (`visibilitychange`), as when the phone locks: the song pauses, then resumes with a 1.5 s rewind; the bot plays on and nothing is missed. |
 | **Portrait overlay pauses play** | e2e **layout** | Turning to portrait shows ROTATE TO LANDSCAPE and pauses; turning back and RESUME carries on. |

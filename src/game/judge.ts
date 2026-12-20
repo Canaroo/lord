@@ -4,8 +4,9 @@
  *
  * Windows (either side of the note):  PERFECT ±41.7 ms (critical taps ±50 ms), GREAT ±83.3 ms,
  * GOOD ±108.3 ms, BAD ±125 ms, beyond that MISS. GREAT keeps the combo; GOOD, BAD and MISS break
- * it. BAD costs 40 life, MISS 80, a dropped hold tick 40. Life starts at 1000; at 0 the song plays
- * on with the score frozen (LIFE OUT) and a retry is always one tap away.
+ * it. BAD costs 40 life, MISS 80, a dropped hold tick 40; each PERFECT note heals 2, GREAT 1, so
+ * longer songs give more room. Life starts at 1000; at 0 the song plays on with the score frozen
+ * (LIFE OUT) and a retry is always one tap away.
  *
  * Score: each object is worth 1000 × weight (1 a note, 1.5 critical, 0.1 a hold tick) ×
  * PERFECT 1 / GREAT 0.7 / GOOD 0.5 / BAD 0 / MISS 0, plus 1% per 100 combo (up to +10%).
@@ -16,7 +17,13 @@ import { holdSpan } from '../chart/compile.ts';
 export const WINDOWS = { perfect: 0.0417, great: 0.0833, good: 0.1083, bad: 0.125 };
 export const CRITICAL_PERFECT = 0.05;
 export const FACTOR: Record<Judgement, number> = { perfect: 1, great: 0.7, good: 0.5, bad: 0, miss: 0 };
-export const LIFE = { start: 1000, max: 1000, miss: 80, bad: 40, tick: 40 };
+/**
+ * Life. Damage per mistake is fixed (the reference game's values), and every PERFECT or GREAT
+ * note heals a little, so the room for mistakes grows with the song: a 2-minute chart of ~300
+ * notes can take about 20 misses spread through otherwise perfect play, a 10-minute chart of ~1,800
+ * about 55, and any song outlasts a steady miss rate below ~2.4%. Hold ticks don't heal.
+ */
+export const LIFE = { start: 1000, max: 1000, miss: 80, bad: 40, tick: 40, healPerfect: 2, healGreat: 1 };
 /** Invisible padding around notes, in sublanes: thumbs land a little off. */
 export const PAD = 0.75;
 /** Extra padding for a finger already on a hold ribbon. */
@@ -83,6 +90,24 @@ const inside = (lane: number, o: { lane: number; width: number }, pad: number) =
 const outsideBy = (lane: number, o: { lane: number; width: number }) => (lane < o.lane ? o.lane - lane : lane > o.lane + o.width ? lane - (o.lane + o.width) : 0);
 const TIMED = new Set(['tap', 'flick', 'holdStart']);
 
+/** Diagonal flicks point this far off straight up (radians): the arrows are drawn at it. */
+export const FLICK_TILT = (40 * Math.PI) / 180;
+const FLICK_CONE = Math.cos((55 * Math.PI) / 180);
+
+/**
+ * Is a flick with velocity (vx, vy) (screen pixels, y down) the right way for an arrow? Up
+ * arrows take any direction. A diagonal takes anything within 55° of its arrow that also
+ * leans its way, so a straight-up flick on a diagonal is the wrong way, and so is a
+ * flick toward the other side.
+ */
+export function flickDirOk(dir: Obj['dir'], vx: number, vy: number): boolean {
+  if (!dir || dir === 'up') return true;
+  const side = dir === 'left' ? -1 : 1;
+  const speed = Math.hypot(vx, vy) || 1;
+  const along = (vx * side * Math.sin(FLICK_TILT) - vy * Math.cos(FLICK_TILT)) / speed;
+  return along >= FLICK_CONE && side * vx > 0.1 * speed;
+}
+
 export class Judge {
   readonly c: Compiled;
   readonly stats: Stats;
@@ -139,6 +164,8 @@ export class Judge {
       if (cost) {
         s.life = Math.max(0, s.life - cost);
         if (s.life === 0) { s.lifeOut = true; this.onLifeOut(); }
+      } else if (o.kind !== 'holdTick' && (result === 'perfect' || result === 'great')) {
+        s.life = Math.min(LIFE.max, s.life + (result === 'perfect' ? LIFE.healPerfect : LIFE.healGreat));
       }
     }
     this.onJudge({ obj: o, result, delta, lane });
@@ -182,8 +209,7 @@ export class Judge {
 
   /** A finger flicked (direction from its velocity). Returns the object judged, if any. */
   flick(f: Finger, t: number, vx: number, vy: number): Obj | null {
-    const speed = Math.hypot(vx, vy) || 1;
-    const dirOk = (o: Obj) => o.dir === 'up' || !o.dir || (o.dir === 'left' ? vx < -0.3 * speed : vx > 0.3 * speed);
+    const dirOk = (o: Obj) => flickDirOk(o.dir, vx, vy);
     const judgeFlick = (o: Obj, at: number) => {
       const delta = at - o.t;
       let r = classify(delta, o.critical);
