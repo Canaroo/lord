@@ -2,7 +2,7 @@
  * Browser tests: a phone in landscape (844×390, touch), against the production build.
  *
  *   npm run e2e                 everything (about 5 minutes)
- *   E2E_ONLY=play npm run e2e   one section: play, sync, layout, flow, offline
+ *   E2E_ONLY=play npm run e2e   one section: play, sync, layout, flow, offline, import
  *
  * A bot plays with real multi-touch (Chrome DevTools Input.dispatchTouchEvent): it reads the
  * chart from the page, turns every note into finger moves, and fires them on the song's clock.
@@ -14,6 +14,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { preview } from 'vite';
+import { measure, problems } from '../../src/chart/quality.ts';
+import { TempoMap } from '../../src/chart/compile.ts';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -403,6 +405,63 @@ sections.offline = async ({ browser, url }) => {
   await ctx.setOffline(false);
   assert.deepEqual(errors, []);
   await ctx.close();
+};
+
+/**
+ * Importing your own music: a pack song, rendered to a WAV file, goes through the real import
+ * (file picker, decode, beat tracking, charting). The beats found must match the song's, notes
+ * must land on its sounds, and every difficulty must pass the chart rules (docs/FEEDBACK.md).
+ */
+sections.import = async ({ browser, url }) => {
+  const { page, errors } = await newPhone(browser, url);
+  await enterSelect(page);
+  const song = await page.evaluate(async () => {
+    const { SongPack } = window.__bf;
+    const built = SongPack.build(SongPack.SONGS.find((s) => s.id === 'warp-speed'));
+    const buf = await SongPack.render(built);
+    // A 16-bit stereo WAV, as a player's file would be.
+    const n = buf.length, sr = buf.sampleRate, L = buf.getChannelData(0), R = buf.getChannelData(1);
+    const out = new DataView(new ArrayBuffer(44 + n * 4));
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
+    str(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); str(8, 'WAVEfmt '); out.setUint32(16, 16, true);
+    out.setUint16(20, 1, true); out.setUint16(22, 2, true); out.setUint32(24, sr, true); out.setUint32(28, sr * 4, true);
+    out.setUint16(32, 4, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, n * 4, true);
+    for (let i = 0; i < n; i++) {
+      out.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[i])) * 32767, true);
+      out.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i])) * 32767, true);
+    }
+    let bin = '';
+    const bytes = new Uint8Array(out.buffer);
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { wav: btoa(bin), beats: built.beats, sounds: built.events.map((e) => ({ t: e.t, inst: e.inst, midi: e.midi })) };
+  });
+  const chooser = page.waitForEvent('filechooser');
+  await page.evaluate(() => window.__bf.app.pickFile());
+  await (await chooser).setFiles({ name: 'Import Check.wav', mimeType: 'audio/wav', buffer: Buffer.from(song.wav, 'base64') });
+  await page.waitForFunction(() => (window.__bf.app.selKey || '').startsWith('mp3:'), null, { timeout: 120000 });
+  const charts = await page.evaluate(async () => (await window.__bf.chartsFor(window.__bf.app.entry())).charts);
+  const lines = [];
+  for (const [d, c] of Object.entries(charts)) {
+    // Beats: the chart's tempo map against the song's real beats.
+    const tm = new TempoMap(c.bpmEvents, c.offset);
+    let near = 0;
+    for (let b = 0; b < song.beats.length - 1; b++) {
+      const t = tm.time(b);
+      if (song.beats.some((x) => Math.abs(x - t) < 0.03)) near++;
+    }
+    const beatFit = near / (song.beats.length - 1);
+    const q = measure({ chart: c });
+    const qs = measure({ chart: c, sounds: song.sounds, tolerance: 0.03 });
+    lines.push(`${d}: beats on the song's ${(beatFit * 100).toFixed(0)}%, notes on kick/snare/melody ${(qs.onCore * 100).toFixed(0)}%, on hats alone ${(qs.hatOnly * 100).toFixed(1)}%`);
+    assert.ok(beatFit > 0.95, `${d}: the chart's beats follow the song's (${(beatFit * 100).toFixed(0)}%)`);
+    assert.ok(qs.onCore >= 0.75, `${d}: notes on kick, snare or melody (${(qs.onCore * 100).toFixed(0)}%)`);
+    assert.ok(qs.hatOnly < 0.03, `${d}: notes on hi-hats alone (${(qs.hatOnly * 100).toFixed(1)}%)`);
+    assert.deepEqual(problems(q, d), [], `${d}: chart rules`);
+  }
+  console.log('    ' + lines.join('\n    '));
+  assert.equal(Object.keys(charts).length, 5, 'all five difficulties charted');
+  assert.deepEqual(errors, []);
+  await page.context().close();
 };
 
 // ---- run -------------------------------------------------------------------------------------

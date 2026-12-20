@@ -3,7 +3,7 @@
 ## Testing before a push
 
 The full browser run (`npm run e2e`) plays Note Lab several times in real time with a multi-touch
-bot and takes about 5 minutes, so don't run it for every change.
+bot and takes about 6 minutes, so don't run it for every change.
 
 **Every change:** run `npm test` (type check + unit tests, seconds), plus the browser section that
 covers what changed, then push:
@@ -15,7 +15,8 @@ covers what changed, then push:
 | Layout, safe areas, rotation, screens, CSS | `E2E_ONLY=layout npm run e2e` | under 1 min |
 | Results, retry, life-out, options, the pause button, pack loading | `E2E_ONLY=flow npm run e2e` | 1.5 min |
 | The service worker or what's cached | `E2E_ONLY=offline npm run e2e` | seconds |
-| A song or the chart generator | `npm run build-charts`, commit `public/charts/`, then `npm test` | seconds |
+| A song or the chart generator | `npm run chart-report` (must say every chart passes), `npm run build-charts`, commit `public/charts/`, then `npm test` and `E2E_ONLY=import npm run e2e` | 1 min |
+| Importing songs or the audio analyser | `E2E_ONLY=import npm run e2e` | under 1 min |
 | Only docs or style tweaks with no new behaviour | `npm test` alone | seconds |
 
 **Full run (`npm run e2e`) only for big changes:** gameplay, scoring or timing, charts, input,
@@ -24,6 +25,14 @@ doubt about whether a change is big, say which sections you ran.
 
 A run that fails must be fixed before pushing, whichever kind it was. Screenshots of every screen
 land in `tests/e2e/shots/` (not committed): look at them after visual changes.
+
+## Player feedback
+
+Feedback goes through `docs/FEEDBACK.md`: log it as given, give it a category (RHY, PLC, TYP, VIS,
+DIF, AUD, UX), turn it into a rule with a number, check it (chart rules in `src/chart/quality.ts`,
+run by `tests/unit/quality.test.ts`, the e2e **import** section and `npm run chart-report`), fix
+until the check passes, then record the before/after numbers in the log. Measure before deciding:
+run `npm run chart-report` first to see how the charts stand against the feedback.
 
 ## Versions
 

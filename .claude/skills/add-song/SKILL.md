@@ -63,12 +63,15 @@ iterate freely.
 ## 4. Test and listen
 
 ```bash
+npm run chart-report -- <song-id>
 npm run build-charts
 npm test
 node .claude/skills/add-song/scripts/render-check.cjs --preview <scratchpad>/previews <song-id>
 ```
 
-`npm run build-charts` writes `public/charts/<id>.json` and the index; commit them with the song.
+`npm run chart-report -- <song-id>` checks the new song's charts against the player-feedback rules
+(docs/FEEDBACK.md): it must say every chart passes. `npm run build-charts` writes
+`public/charts/<id>.json` and the index; commit them with the song.
 `npm test` checks every chart is valid, levels climb Easy → Master, Hard and up have holds, and
 the committed charts match the generator (so it fails if you forgot `build-charts`). `render-check.cjs`
 synthesises the song in a real browser, the way a phone does on first play, reports length,

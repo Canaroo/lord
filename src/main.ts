@@ -6,6 +6,8 @@ import type { Insets } from './render/geometry.ts';
 import { laneAtX, makeLayout, xAt, yAt } from './render/geometry.ts';
 import { Renderer } from './render/renderer.ts';
 import { App, VERSION } from './ui/app.ts';
+import { chartsFor } from './songs/catalog.ts';
+import { SongPack } from './songs/pack.js';
 
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const probe = document.getElementById('safe-probe') as HTMLElement;
@@ -67,7 +69,7 @@ async function boot() {
   }
   // For the browser tests (and curious players): a peek inside.
   (window as unknown as Record<string, unknown>).__bf = {
-    version: VERSION, app, renderer, tracker, Audio, compile, holdSpan, laneAtX, yAt, xAt,
+    version: VERSION, app, renderer, tracker, Audio, compile, holdSpan, laneAtX, yAt, xAt, chartsFor, SongPack,
     get session() { return app.session; },
     get layout() { return renderer.L; },
   };

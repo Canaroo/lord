@@ -21,7 +21,8 @@ export const UI_FONT = '"Rajdhani", system-ui, sans-serif';
 export const COLORS = {
   tap: ['#9ff8ff', '#19a9ff', '#2bd9ff'],
   critical: ['#fff6b8', '#ffad14', '#ffd23a'],
-  flick: ['#ffb3e8', '#ff2f9a', '#ff4fb8'],
+  // Flicks: hot magenta with a white outline, unlike any other note (taps cyan, holds violet).
+  flick: ['#ffd3ec', '#ff0f74', '#ff2a8a'],
   hold: ['#e2ccff', '#8a4dff', '#b07bff'],
   trace: ['#c8fff0', '#18cf95', '#5cffc4'],
 } as const;
@@ -322,8 +323,14 @@ export class Renderer {
       g.restore();
       // Dark rim and a bright core: reads on any background.
       roundRect(g, pad + 0.5, pad + 0.5, W - 1, bodyH - 1, bodyH * 0.38);
-      g.strokeStyle = 'rgba(10,0,30,0.65)';
-      g.lineWidth = Math.max(1, bodyH * 0.08);
+      if (look === 'flick' && !thin) {
+        // A bright white outline: a flick reads as a flick before its arrow does.
+        g.strokeStyle = '#ffffff';
+        g.lineWidth = Math.max(1.5, bodyH * 0.13);
+      } else {
+        g.strokeStyle = 'rgba(10,0,30,0.65)';
+        g.lineWidth = Math.max(1, bodyH * 0.08);
+      }
       g.stroke();
       g.fillStyle = 'rgba(255,255,255,0.85)';
       roundRect(g, pad + cap * 0.35, pad + bodyH * 0.38, W - cap * 0.7, Math.max(1, bodyH * 0.16), bodyH * 0.08);

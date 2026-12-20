@@ -142,7 +142,9 @@ the song plays on, and a RETRY chip appears. Grades: S ≥ 95% of the maximum, A
 
 - **Pack songs**: `npm run build-charts` generates all five difficulties from the song data in
   `src/songs/pack.js` (`src/chart/generate.ts`), and `npm test` checks the committed files are
-  current. `npm run song-stats` prints levels and the technique mix.
+  current. `npm run song-stats` prints levels and the technique mix; `npm run chart-report`
+  checks every chart against the player-feedback rules in [FEEDBACK.md](FEEDBACK.md) (notes on the
+  kick, snare and melody; same music, same rhythm; both sides used; no stacking; rare traces).
 - **Imported MP3s**: the phone analyses the audio (`src/analysis/analyzer.js`) and runs the same
   generator.
 - **By hand**: write the JSON (see `src/songs/tutorial.ts`, the Note Lab, for every note type) and
