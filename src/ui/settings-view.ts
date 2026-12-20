@@ -9,14 +9,16 @@ const TOGGLES: Partial<Record<SettingKey, [string, string]>> = {
   fastLate: ['FAST / LATE', 'Shows which way a GREAT or worse missed'],
   apIndicator: ['All-perfect glow', 'The combo turns gold while every hit is PERFECT'],
   fever: ['Fever lighting', 'The stage lights up in choruses and on long combos'],
-  haptics: ['Vibrate on hits', 'A short buzz on every note. Android phones (iPhone browsers can’t vibrate)'],
+  haptics: ['Vibration', 'A short buzz on hits and menu picks. Android phones (iPhone browsers can’t vibrate)'],
+  mirror: ['Mirror', 'Flip every chart left to right'],
+  uiSounds: ['Menu sounds', 'Soft clicks on swipes and picks'],
 };
 
 function value(key: SettingKey, s: Settings): string {
   switch (key) {
     case 'speed': return s.speed.toFixed(1);
     case 'offsetMs': return fmtMs(s.offsetMs);
-    case 'music': case 'sfx': return Math.round(s[key] * 100) + '%';
+    case 'music': case 'sfx': case 'bgDim': return Math.round(s[key] * 100) + '%';
     default: return '';
   }
 }
@@ -33,9 +35,10 @@ export function settingsHtml(keys: SettingKey[], s: Settings): string {
         <div class="stepper"><button data-step="-1" aria-label="Earlier">−</button><span class="val">${value(key, s)}</span><button data-step="1" aria-label="Later">+</button></div>
         <input type="range" min="-200" max="200" step="1" value="${s.offsetMs}" aria-label="Timing offset"></div>`;
     }
-    if (key === 'music' || key === 'sfx') {
-      const label = key === 'music' ? 'Music volume' : 'Hit sounds';
-      const hint = key === 'sfx' ? '<small>Kept quiet so they don\'t cover the music</small>' : '';
+    if (key === 'music' || key === 'sfx' || key === 'bgDim') {
+      const label = key === 'music' ? 'Music volume' : key === 'sfx' ? 'Hit sounds' : 'Background dim';
+      const hint = key === 'sfx' ? '<small>Kept quiet so they don\'t cover the music</small>'
+        : key === 'bgDim' ? '<small>Darkens the stage behind the highway so notes stand out</small>' : '';
       return `<div class="row slider-row" data-key="${key}"><label>${label}${hint}</label><span class="val">${value(key, s)}</span>
         <input type="range" min="0" max="100" step="1" value="${Math.round(s[key] * 100)}" aria-label="${label}"></div>`;
     }
@@ -80,7 +83,7 @@ export function bindSettings(root: HTMLElement, get: () => Settings, onChange: (
     const n = Number(input.value);
     if (key === 'speed') set({ speed: n / 10 });
     else if (key === 'offsetMs') set({ offsetMs: n });
-    else if (key === 'music' || key === 'sfx') set({ [key]: n / 100 });
+    else if (key === 'music' || key === 'sfx' || key === 'bgDim') set({ [key]: n / 100 });
   });
   root.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;

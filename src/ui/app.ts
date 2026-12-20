@@ -4,6 +4,7 @@
  */
 import type { Compiled } from '../chart/compile.ts';
 import { compile } from '../chart/compile.ts';
+import { mirrorChart } from '../chart/mirror.ts';
 import type { ChartFile, Difficulty } from '../chart/schema.ts';
 import { DIFFICULTIES, DIFFICULTY_LABEL, FORMAT } from '../chart/schema.ts';
 import * as Audio from '../engine/audio.ts';
@@ -22,6 +23,8 @@ import { SongPack } from '../songs/pack.js';
 import { packSections } from '../songs/sections.ts';
 import { $, $$, actions, esc, fmtMs, fmtScore, mount, toast, unmount } from './dom.ts';
 import { bindSettings, settingsHtml } from './settings-view.ts';
+import { ICON } from './icons.ts';
+import { jacket } from './jacket.ts';
 
 /** From package.json, at build time (vite.config.ts). */
 export const VERSION: string = __APP_VERSION__;
@@ -33,6 +36,13 @@ const ART: Record<string, [string, string]> = {
 };
 
 const PREVIEW_DELAY = 650;
+
+/** Diamond gems for a chart's best: ALL PERFECT, FULL COMBO, or cleared. */
+const GEM = {
+  ap: '<span class="gem ap" title="All perfect"><b>AP</b></span>',
+  fc: '<span class="gem fc" title="Full combo"><b>FC</b></span>',
+  cl: '<span class="gem cl" title="Cleared"><b>✓</b></span>',
+};
 
 export class App {
   readonly store = new Store();
@@ -157,6 +167,7 @@ export class App {
     if (entry && entry.kind === 'mp3') this.tab = 'mine';
     const tagText = this.store.data.initials || 'NAME';
     const el = mount('select', `
+      <div class="backdrop" aria-hidden="true"><i></i><i></i></div>
       <div class="top">
         <div class="brand">BEAT FRETS</div>
         <div class="tabs">
@@ -165,28 +176,32 @@ export class App {
         </div>
         <div class="spacer"></div>
         <button class="chip tag-chip" data-act="tag" aria-label="Your name tag">${esc(tagText)}</button>
-        <button class="btn small icon" data-act="options" aria-label="Options">⚙</button>
+        <button class="btn small icon" data-act="options" aria-label="Options">${ICON.gear}</button>
       </div>
       <div class="carousel" id="carousel"></div>
       <div class="dock">
         <div class="diffs" id="diffs"></div>
         <div class="play-col">
-          <button class="btn primary play-btn" data-act="play" id="play">PLAY ▶</button>
+          <button class="btn primary play-btn" data-act="play" id="play">PLAY ${ICON.play}</button>
           <div style="display:flex;gap:6px">
-            <button class="btn small quick" data-act="drawer" id="quick">SPEED ${this.settings.speed.toFixed(1)}</button>
-            <button class="btn small quick" data-act="board" aria-label="Leaderboard">🏆</button>
+            <button class="btn small quick" data-act="drawer" aria-label="Quick settings">${ICON.sliders}<span id="quick">SPEED ${this.settings.speed.toFixed(1)}</span></button>
+            <button class="btn small quick" data-act="board" aria-label="Leaderboard">${ICON.trophy}</button>
           </div>
         </div>
-      </div>`);
+      </div>`, 'screen select-screen');
     actions(el, {
       tab: (b) => { this.tab = b.dataset.tab as 'songs' | 'mine'; this.selKey = this.list()[0]?.key || ''; this.select(); },
       tag: () => this.nameTag(),
       options: () => this.options(),
-      play: () => this.playSelected(),
-      drawer: () => this.drawer(),
+      play: () => { this.ui('uiPick'); this.playSelected(); },
+      drawer: () => { this.ui('uiTick'); this.drawer(); },
       board: () => this.board(),
       card: (c) => this.pick(c.dataset.key!, true),
-      diff: (d) => { if (!(d as HTMLButtonElement).disabled) { this.diff = d.dataset.d as Difficulty; this.renderDiffs(); this.remember(); } },
+      diff: (d) => {
+        if ((d as HTMLButtonElement).disabled) return;
+        if (this.diff !== d.dataset.d) this.ui('uiPick');
+        this.diff = d.dataset.d as Difficulty; this.renderDiffs(); this.remember();
+      },
       import: () => this.pickFile(),
       remove: () => this.removeSelected(),
     });
@@ -206,9 +221,10 @@ export class App {
       const [c1, c2] = ART[e.theme] || ART.classic;
       const best = DIFFICULTIES.map((d) => this.store.bestFor(chartKey(e.key, d))).filter(Boolean) as Best[];
       const top = best.sort((a, b) => b.score - a.score)[0];
-      return `<button class="card ${e.key === this.selKey ? 'sel' : ''}" data-act="card" data-key="${esc(e.key)}" style="--art:linear-gradient(160deg, ${c1}, ${c2} 70%); --glow:${c1}88; --c1:${c1}">
-        <div class="art"></div><div class="sun"></div>
-        ${top ? `<div class="badge">${top.allPerfect ? 'AP' : top.fullCombo ? 'FC' : 'BEST'} ${esc(top.grade)}</div>` : e.kind === 'tutorial' ? '<div class="badge">START HERE</div>' : ''}
+      const fc = best.some((b) => b.fullCombo), ap = best.some((b) => b.allPerfect);
+      return `<button class="card ${e.key === this.selKey ? 'sel' : ''}" data-act="card" data-key="${esc(e.key)}" style="--art:linear-gradient(160deg, ${c1}, ${c2} 70%); --glow:${c1}88; --c1:${c1}; --jacket:url(${jacket(e.key, e.title, c1, c2)})">
+        <div class="art"></div>
+        ${top ? `<div class="badge"><span>BEST ${esc(top.grade)}</span>${ap ? GEM.ap : fc ? GEM.fc : GEM.cl}</div>` : e.kind === 'tutorial' ? '<div class="badge"><span>START HERE</span></div>' : ''}
         <div class="meta"><div class="theme">${esc(THEME_NAMES[e.theme] || e.theme.toUpperCase())}${e.bpm ? ' · ' + Math.round(e.bpm) + ' BPM' : ''}</div>
         <div class="name">${esc(e.title)}</div><div class="sub">${esc(e.subtitle)}</div></div></button>`;
     };
@@ -246,12 +262,37 @@ export class App {
     if (sel) requestAnimationFrame(() => { car.scrollLeft = sel.offsetLeft + sel.offsetWidth / 2 - car.clientWidth / 2; shape(); });
     this.renderDiffs();
     this.schedulePreview();
+    this.tint();
+  }
+
+  /** Cross-fade the backdrop to the selected song's jacket and colour. */
+  private tint() {
+    const layers = $$('.backdrop i');
+    const e = this.entry();
+    if (layers.length < 2 || !e) return;
+    const [c1, c2] = ART[e.theme] || ART.classic;
+    const on = layers.findIndex((l) => l.classList.contains('on'));
+    const cur = on >= 0 ? layers[on] : null;
+    if (cur && cur.dataset.key === e.key) return;
+    const next = layers[on === 0 ? 1 : 0];
+    next.dataset.key = e.key;
+    next.style.setProperty('--bc', c1 + '59');
+    next.style.setProperty('--bj', `url(${jacket(e.key, e.title, c1, c2)})`);
+    requestAnimationFrame(() => { next.classList.add('on'); if (cur) cur.classList.remove('on'); });
+  }
+
+  /** A menu sound (if switched on) and, with vibration on, a tiny tick. */
+  private ui(name: Audio.SfxName) {
+    if (this.settings.uiSounds && Audio.running()) Audio.play(name, 0, 0.8);
+    if (this.settings.haptics && typeof navigator.vibrate === 'function') { try { navigator.vibrate(name === 'uiTick' ? 4 : 8); } catch { /* not allowed */ } }
   }
 
   private pick(key: string, scroll: boolean) {
     if (key === this.selKey && !scroll) return;
+    if (key !== this.selKey) this.ui('uiTick');
     this.selKey = key;
     for (const c of $$('.card[data-key]')) c.classList.toggle('sel', c.dataset.key === key);
+    this.tint();
     if (scroll) {
       const c = $(`.card[data-key="${CSS.escape(key)}"]`);
       const car = $('#carousel');
@@ -276,10 +317,10 @@ export class App {
       const b = this.store.bestFor(chartKey(e.key, d));
       const lv = e.levels[d];
       return `<button class="diff ${d === this.diff ? 'sel' : ''}" data-act="diff" data-d="${d}" ${has(d) ? '' : 'disabled'}>
-        ${b?.allPerfect ? '<span class="mark ap">AP</span>' : b?.fullCombo ? '<span class="mark fc">FC</span>' : ''}
+        ${b ? `<span class="mark">${b.allPerfect ? GEM.ap : b.fullCombo ? GEM.fc : GEM.cl}</span>` : ''}
         <div class="lv">${lv ?? (e.needsCharts ? '?' : '–')}</div><div class="dn">${DIFFICULTY_LABEL[d]}</div>
         <div class="bs">${b ? esc(b.grade) + ' · ' + fmtScore(b.score) : '&nbsp;'}</div></button>`;
-    }).join('') + (e.kind === 'mp3' ? '<button class="btn small icon" data-act="remove" aria-label="Remove this song">🗑</button>' : '')
+    }).join('') + (e.kind === 'mp3' ? `<button class="btn small icon" data-act="remove" aria-label="Remove this song">${ICON.trash}</button>` : '')
       : `<div class="note">${this.tab === 'mine' ? 'Import an MP3 (or any audio file) and Beat Frets writes charts for it on this phone.' : 'Loading songs…'}</div>`;
     const play = $<HTMLButtonElement>('#play');
     if (play) play.disabled = !e;
@@ -333,16 +374,18 @@ export class App {
   // ---- drawer, options, name tag, boards ----
 
   private drawer() {
-    const el = mount('drawer', `<div class="drawer" data-stop>
-      <h3>QUICK SETTINGS</h3>
-      ${settingsHtml(['speed', 'offsetMs', 'sfx', 'music', 'chordLines', 'fastLate'], this.settings)}
-      <div class="actions" style="display:flex;gap:8px;margin-top:12px">
+    const el = mount('drawer', `<div class="sheet" data-stop>
+      <div class="grip"></div>
+      <div class="head"><h3>QUICK SETTINGS</h3>
         <button class="btn small" data-act="calibrate">CALIBRATE TIMING</button>
-        <button class="btn small primary" data-act="close">DONE</button>
-      </div></div>`, 'shade');
-    el.addEventListener('click', (e) => { if (e.target === el) unmount('drawer'); });
+        <button class="btn small primary" data-act="close">DONE</button></div>
+      <div class="grid">
+        <div>${settingsHtml(['speed', 'offsetMs', 'bgDim'], this.settings)}</div>
+        <div>${settingsHtml(['music', 'sfx', 'mirror', 'chordLines', 'fastLate'], this.settings)}</div>
+      </div></div>`, 'shade sheet-shade');
+    el.addEventListener('click', (e) => { if (e.target === el) { this.ui('uiBack'); unmount('drawer'); } });
     bindSettings(el, () => this.settings, (p) => this.changeSettings(p));
-    actions(el, { close: () => unmount('drawer'), calibrate: () => { unmount('drawer'); this.calibrate(); } });
+    actions(el, { close: () => { this.ui('uiBack'); unmount('drawer'); }, calibrate: () => { unmount('drawer'); this.calibrate(); } });
   }
 
   private changeSettings(p: Partial<Settings>) {
@@ -370,9 +413,9 @@ export class App {
       </div>
       <div class="body">
         <h3>PLAYING</h3>
-        ${settingsHtml(['speed', 'offsetMs', 'chordLines', 'fastLate', 'apIndicator'], this.settings)}
+        ${settingsHtml(['speed', 'offsetMs', 'bgDim', 'mirror', 'chordLines', 'fastLate', 'apIndicator'], this.settings)}
         <h3>SOUND</h3>
-        ${settingsHtml(['music', 'sfx'], this.settings)}
+        ${settingsHtml(['music', 'sfx', 'uiSounds'], this.settings)}
         <h3>LOOKS</h3>
         ${settingsHtml(['fever', 'quality', 'haptics'], this.settings)}
         <h3>ABOUT</h3>
@@ -505,11 +548,16 @@ export class App {
       const music = await musicFor(e, (k) => this.progress(k, 'Synthesising the song on your phone (first time only)…'));
       await Audio.ready();
       unmount('loading');
-      this.begin({ entry: e, diff: chart.difficulty, chart, compiled: compile(chart), music });
+      this.begin({ entry: e, diff: chart.difficulty, chart, compiled: this.compileFor(chart), music });
     } catch (err) {
       unmount('loading');
       toast(String((err as Error).message || err), 4000);
     }
+  }
+
+  /** Compile a chart to play, mirrored if the player asked for that. */
+  private compileFor(chart: ChartFile): Compiled {
+    return compile(this.settings.mirror ? mirrorChart(chart) : chart);
   }
 
   private begin(cur: NonNullable<App['current']>, practice = false, onJudge?: (e: JudgeEvent) => void) {
@@ -529,13 +577,18 @@ export class App {
     this.session = s;
     this.tracker.enabled = true;
     this.lockScreen();
+    if (!practice) {
+      // A quick theatrical sweep into the highway; the title banner takes over on the canvas.
+      mount('sweep', '<i></i><i></i>', 'sweep');
+      setTimeout(() => unmount('sweep'), 640);
+    }
     s.start();
   }
 
   private retry() {
     if (!this.current) return;
     Audio.unlock();
-    this.begin({ ...this.current, compiled: compile(this.current.chart) });
+    this.begin({ ...this.current, compiled: this.compileFor(this.current.chart) });
   }
 
   private endSession() {
@@ -558,9 +611,9 @@ export class App {
       <p class="note">${esc(this.current?.entry.title || '')}</p>
       <div style="margin:10px 0">${settingsHtml(['speed', 'offsetMs'], this.settings)}</div>
       <div class="actions">
-        <button class="btn small" data-act="quit">QUIT</button>
-        <button class="btn small" data-act="retry">RETRY</button>
-        <button class="btn primary" data-act="resume">RESUME ▶</button>
+        <button class="btn small" data-act="quit">${ICON.exit} QUIT</button>
+        <button class="btn small" data-act="retry">${ICON.retry} RETRY</button>
+        <button class="btn primary" data-act="resume">RESUME ${ICON.play}</button>
       </div></div>`, 'screen pause-screen');
     bindSettings(el, () => this.settings, (p) => this.changeSettings(p));
     actions(el, {
@@ -602,31 +655,40 @@ export class App {
       rec?.improved && prev ? '<span class="badge new">NEW BEST</span>' : '',
       r.lifeOut ? '<span class="badge out">LIFE OUT</span>' : '',
     ].join('');
+    const total = Math.max(1, (['perfect', 'great', 'good', 'bad', 'miss'] as const).reduce((a, k) => a + r.counts[k], 0));
+    const fl = Math.max(1, r.fast + r.late);
+    const list = this.list();
+    const at = list.findIndex((x) => x.key === cur.entry.key);
+    const next = at >= 0 ? list[at + 1] : undefined;
+    const color = r.lifeOut ? '#9aa0b8' : gc[r.grade];
     const el = mount('results', `
       <div class="res-left">
         <div class="res-title">${esc(cur.entry.title)} · ${DIFFICULTY_LABEL[cur.diff]} ${cur.chart.level}</div>
-        <div class="grade" style="--gc:${r.lifeOut ? '#9aa0b8' : gc[r.grade]}">${r.lifeOut ? '–' : esc(r.grade)}</div>
+        <div class="grade-wrap"><div class="grade">${r.lifeOut ? '–' : esc(r.grade)}</div></div>
         <div class="res-score">${fmtScore(r.score)}</div>
         <div class="res-acc">ACCURACY ${r.accuracy.toFixed(2)}%${prev && !rec?.improved ? ` · BEST ${fmtScore(prev.score)}` : ''}</div>
         <div class="badges">${badges}</div>
       </div>
       <div class="res-right">
         <div class="counts">
-          ${(['perfect', 'great', 'good', 'bad', 'miss'] as const).map((k) => `<span class="k ${k}">${k.toUpperCase()}</span><span class="v ${k}">${r.counts[k]}</span>`).join('')}
-          <span class="k">MAX COMBO</span><span class="v">${r.maxCombo}</span>
+          ${(['perfect', 'great', 'good', 'bad', 'miss'] as const).map((k) => `<div class="jrow ${k}"><span class="k">${k.toUpperCase()}</span><span class="bar"><i style="--w:${((r.counts[k] / total) * 100).toFixed(1)}%"></i></span><span class="v">${r.counts[k]}</span></div>`).join('')}
+          <div class="jrow combo"><span class="k">MAX COMBO</span><span></span><span class="v">${r.maxCombo}</span></div>
         </div>
-        <div class="fl"><span class="fast">FAST ${r.fast}</span><span class="late">LATE ${r.late}</span>${this.timingHint(r)}</div>
+        <div class="fl"><span class="fast">FAST ${r.fast}</span><span class="split"><i class="f" style="flex:${r.fast / fl}"></i><i class="l" style="flex:${r.late / fl}"></i></span><span class="late">LATE ${r.late}</span>${this.timingHint(r)}</div>
         <div class="world-line" id="world-line">${r.lifeOut ? 'Life ran out: this run isn\'t saved. Retry!' : ''}</div>
         <div class="res-actions">
-          <button class="btn primary" data-act="retry">RETRY ↻</button>
-          <button class="btn" data-act="songs">SONGS</button>
-          <button class="btn small" data-act="board">🏆 BOARD</button>
+          <button class="btn primary" data-act="retry">${ICON.retry} RETRY</button>
+          ${next ? `<button class="btn" data-act="next">NEXT ${ICON.next}</button>` : ''}
+          <button class="btn" data-act="songs">${ICON.list} SONGS</button>
+          <button class="btn small icon" data-act="board" aria-label="Leaderboard">${ICON.trophy}</button>
         </div>
       </div>`, 'screen results');
+    el.style.setProperty('--gc', color);
     this.buildUp(el, r);
     actions(el, {
       retry: () => this.retry(),
-      songs: () => this.select(),
+      next: () => { if (next) { this.selKey = next.key; this.remember(); this.ui('uiPick'); this.playSelected(); } },
+      songs: () => { this.ui('uiBack'); this.select(); },
       board: () => { this.selKey = cur.entry.key; this.diff = cur.diff; this.board(); },
       tag: () => this.nameTag(() => this.post(cur, r)),
     });

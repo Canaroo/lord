@@ -116,3 +116,18 @@ test('compile places hold ticks, chords and weights', () => {
   assert.ok(span.lane > 0 && span.lane < 6);
   assert.equal(holdSpan(h, 3).lane, 6);
 });
+
+test('mirroring swaps sides and flick directions, and twice gives the chart back', async () => {
+  const { mirrorChart } = await import('../../src/chart/mirror.ts');
+  const c = NOTE_LAB;
+  const m = mirrorChart(c);
+  assert.equal(validateChart(m).length, 0, 'still a valid chart');
+  assert.deepEqual(mirrorChart(m), c);
+  const a = compile(c), b = compile(m);
+  assert.equal(a.objs.length, b.objs.length);
+  assert.equal(a.totalWeight, b.totalWeight, 'same score maths');
+  const flipDir = (d: string | undefined) => (d === 'left' ? 'right' : d === 'right' ? 'left' : d);
+  const key = (o: { t: number; kind: string; lane: number; width: number; dir?: string }, flip: boolean) =>
+    [o.t.toFixed(6), o.kind, (flip ? 12 - o.lane - o.width : o.lane).toFixed(4), o.width.toFixed(4), flip ? flipDir(o.dir) : o.dir].join('|');
+  assert.deepEqual(a.objs.map((o) => key(o, true)).sort(), b.objs.map((o) => key(o, false)).sort());
+});
