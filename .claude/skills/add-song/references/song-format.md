@@ -1,6 +1,6 @@
 # How a pack song is written
 
-Every pack song is a plain object in the `SONGS` array in `js/songs.js`. `build()` expands it into
+Every pack song is a plain object in the `SONGS` array in `src/songs/pack.js`. `build()` expands it into
 timed notes, `toAnalysis()` turns those into what ChartGen reads, and `render()` synthesises the
 audio in the browser. Nothing is recorded: the composition *is* the song, and the chart comes
 straight from it, which is why every player gets identical notes and the world leaderboards are fair.
@@ -94,10 +94,11 @@ Each theme has its own palette; match it so the theme sounds like one album:
 ## How notes become a chart (what moves the numbers)
 
 Every drum hit, bass note, guitar hit and lead note becomes an onset (hits at the same instant merge
-into one). ChartGen then picks notes from those onsets per difficulty: Easy keeps the strongest,
-Hard keeps most of them. Lanes follow pitch: the melody walks across the frets from low to high, so
+into one). The chart generator (`src/chart/generate.ts`) then picks notes from those onsets per
+difficulty: Easy keeps the strongest, Master keeps most of them. Lanes follow pitch: the melody walks across the 12 sublanes from left to right, so
 a lead that uses a wide range of degrees spreads notes over every lane. Held lead or bass notes
-(`-`) become long notes on Medium and up (never on Easy).
+(`-`) become holds (sliding ones from Hard up); the chart generator in `src/chart/generate.ts`
+also uses the song's sections (`form`) for fever spans, chorus criticals and flicks at phrase ends.
 
 So, to change how busy a song is to play:
 
@@ -106,20 +107,17 @@ So, to change how busy a song is to play:
 | busier everywhere | more hits on off-beats (`h` hats every step, `k` doubles like `x.x.`), a busier bass |
 | busier on Easy only | stronger hits on new positions (kicks and snares count most, hats least) |
 | calmer | fewer hats, kicks on the beat only, lead notes held (`-`) instead of repeated |
-| a clearer step from Medium to Hard | Medium caps quick runs; long runs of sixteenths in the lead or hats widen the gap |
+| more traces on Expert/Master | quiet runs of eighths or faster in the lead (4+ notes in a row) |
+| a clearer step from Normal to Hard | Normal caps quick runs; long runs of sixteenths in the lead or hats widen the gap |
 | use every lane | widen the lead's range (use low degrees and `a`–`e`), avoid one-note riffs |
 
-## Limits the tests enforce (`tests/songs.test.js`)
+## Limits the tests enforce (`tests/unit/chart.test.ts`)
 
-Notes per second must sit inside these ranges on every song:
-
-| Easy | Medium | Hard | Insane |
-| --- | --- | --- | --- |
-| 1 – 3.5 | 1.8 – 5.5 | 3 – 8 | 3.5 – 8.6 |
-
-And: Easy < Medium < Hard < Insane (in note count); every
-lane gets more than 4% of the notes; Easy has no long notes, every other difficulty has some.
-`scripts/song-stats.js` checks all of this in a second, before the slower `npm test`.
+Every chart must pass `validateChart` (lanes 0–11, widths that fit, increasing hold waypoints,
+no two heads on the same spot). Levels must climb Easy → Master with Master more than 10 above
+Easy; Hard, Expert and Master need 8+ holds each; Master must have criticals. The committed
+`public/charts/` files must match what `npm run build-charts` generates now.
+`npm run song-stats` checks all of this in a second, before the slower `npm test`.
 
 ## Tiers
 
@@ -128,21 +126,22 @@ the Easy density more than the patterns do: a slow hip hop groove needs a faster
 for the tiers to step up.
 
 
-The badge describes the *song*, whatever difficulty it's played on. Measured on Easy:
+The badge describes the *song*, whatever difficulty it's played on. Measured on Easy (the levels
+shift with tempo and density too):
 
 | Tier | Easy notes/s | Tempo | Typical feel |
 | --- | --- | --- | --- |
 | ROOKIE | ~1.65–1.95 | 104–120 | on-the-beat drums, held melody, simple bass |
 | PRO | ~2.05–2.35 | 128–152 | off-beat hats, gallops, a busier chorus |
-| ELITE (`boss`) | ~2.55–2.8 | 160–172 | sixteenth hats, double kicks, fast runs; Medium near the 5.5 cap |
+| ELITE (`boss`) | ~2.55–2.8 | 160–172 | sixteenth hats, double kicks, fast runs; Master around L31–33 |
 
 In each theme the next tier up should be clearly busier on Easy than the one before it (look at the
-"themes" lines that `song-stats.js` prints).
+whole-pack `npm run song-stats` output).
 
 ## ids are forever
 
 The id is the key for every saved score, star rating, local leaderboard and world leaderboard
-(`pack:<id>` locally, `pack-<id>__<difficulty>` in Firebase). Renaming an id quietly orphans all of
+(`pack:<id>` locally, `pack-<id>__v2-<difficulty>` in Firebase). Renaming an id quietly orphans all of
 them. Change the `title` instead; the id never shows to players.
 
 ## Retuning a song that's already published
@@ -161,11 +160,9 @@ the user:
 
 A theme needs, besides its songs:
 
-1. `js/main.js` → `renderPack()` → the `THEMES` list: `['space', 'SPACE ADVENTURE']`, in the
-   order it should appear.
-2. `css/style.css` next to `#pack-list .label.theme-epic`: a heading colour and the row accent:
-   `#pack-list .label.theme-space { color: …; }` and `.list.theme-space button { --acc: …; }`.
-   Pick a colour that's distinct from cyan (classic), purple (spooky), red (rock) and gold (epic).
+1. `src/songs/catalog.ts` → `THEME_NAMES`: the label on its cards, e.g. `space: 'SPACE'`.
+2. `src/ui/app.ts` → `ART`: the card's two gradient colours. Pick ones distinct from the other
+   themes (cyan chiptune, purple spooky, red rock, gold epic and so on).
 3. A sound palette (scale, `voice`, which parts it leans on), written down in the README's theme
    table so later songs match.
 4. Three songs (ROOKIE, PRO, BOSS) so it fits the rest of the pack. With fewer, say so to the user.

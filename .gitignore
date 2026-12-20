@@ -1,2 +1,4 @@
 node_modules/
-tests/*.png
+dist/
+tests/e2e/shots/
+*.log
