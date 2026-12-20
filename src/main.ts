@@ -43,6 +43,15 @@ tracker.attach(canvas);
 for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false } as AddEventListenerOptions);
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false } as AddEventListenerOptions);
+// The game never scrolls: if anything scrolls the page (a keyboard, a focus, a test's click during
+// a screen's slide-in), put it back so the playfield and buttons stay where they're drawn.
+const fixed = () => [document.documentElement, document.body, document.getElementById('app')];
+const unscroll = () => {
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  for (const el of fixed()) if (el && (el.scrollTop || el.scrollLeft)) { el.scrollTop = 0; el.scrollLeft = 0; }
+};
+window.addEventListener('scroll', unscroll, { passive: true });
+document.addEventListener('scroll', (e) => { if (e.target === document || fixed().includes(e.target as HTMLElement)) unscroll(); }, { passive: true, capture: true } as AddEventListenerOptions);
 // The first touch anywhere unlocks audio.
 window.addEventListener('pointerdown', () => Audio.unlock(), { once: true, capture: true });
 

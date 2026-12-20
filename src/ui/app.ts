@@ -214,9 +214,23 @@ export class App {
     };
     car.innerHTML = list.map(card).join('') + (this.tab === 'mine'
       ? `<button class="card add" data-act="import"><div class="plus">＋<small>IMPORT A SONG</small></div></button>` : '');
+    // Cards grow and brighten as they near the middle, following the finger as it scrolls.
+    let shaping = 0;
+    const shape = () => {
+      shaping = 0;
+      const mid = car.scrollLeft + car.clientWidth / 2;
+      for (const c of $$('.card', car)) {
+        const k = Math.min(1, Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid) / (c.offsetWidth * 1.1));
+        const e = k * k * (3 - 2 * k);
+        c.style.transform = `scale(${(1 - 0.16 * e).toFixed(3)}) translateY(${(e * 6).toFixed(1)}px)`;
+        c.style.opacity = (1 - 0.45 * e).toFixed(3);
+      }
+    };
+    requestAnimationFrame(shape);
     // Pick the card closest to the middle when scrolling stops.
     let t = 0;
     car.onscroll = () => {
+      if (!shaping) shaping = requestAnimationFrame(shape);
       clearTimeout(t);
       t = window.setTimeout(() => {
         const mid = car.scrollLeft + car.clientWidth / 2;
@@ -229,7 +243,7 @@ export class App {
       }, 90);
     };
     const sel = $(`.card[data-key="${CSS.escape(this.selKey)}"]`, car);
-    if (sel) requestAnimationFrame(() => { car.scrollLeft = sel.offsetLeft + sel.offsetWidth / 2 - car.clientWidth / 2; });
+    if (sel) requestAnimationFrame(() => { car.scrollLeft = sel.offsetLeft + sel.offsetWidth / 2 - car.clientWidth / 2; shape(); });
     this.renderDiffs();
     this.schedulePreview();
   }
@@ -609,6 +623,7 @@ export class App {
           <button class="btn small" data-act="board">🏆 BOARD</button>
         </div>
       </div>`, 'screen results');
+    this.buildUp(el, r);
     actions(el, {
       retry: () => this.retry(),
       songs: () => this.select(),
@@ -616,6 +631,47 @@ export class App {
       tag: () => this.nameTag(() => this.post(cur, r)),
     });
     if (!r.lifeOut && rec?.improved) this.post(cur, r);
+  }
+
+  /**
+   * The results build up: the score, accuracy and judgement counts count up, then the grade stamps
+   * down and the badges pop. A tap anywhere (not a button) skips to the end. Adds .done when finished.
+   */
+  private buildUp(el: HTMLElement, r: RunResult) {
+    const score = $('.res-score', el), acc = $('.res-acc', el);
+    const vals = $$('.counts .v', el);
+    const finals = vals.map((v) => v.textContent || '');
+    const accText = acc.textContent || '';
+    const scoreText = score.textContent || '';
+    const nums = finals.map((f) => parseInt(f, 10) || 0);
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const dur = 1.1;
+    const t0 = performance.now();
+    let raf = 0;
+    const finish = () => {
+      cancelAnimationFrame(raf);
+      score.textContent = scoreText;
+      acc.textContent = accText;
+      vals.forEach((v, i) => { v.textContent = finals[i]; });
+      el.classList.add('stamped');
+      if (!r.lifeOut && (r.allPerfect || r.grade === 'S')) el.classList.add('shake');
+      if (!r.lifeOut) Audio.play(r.allPerfect || r.fullCombo ? 'critical' : 'tap');
+      setTimeout(() => el.classList.add('done'), 450);
+    };
+    const step = () => {
+      const k = Math.min(1, (performance.now() - t0) / 1000 / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      score.textContent = fmtScore(Math.round(r.score * e));
+      acc.textContent = accText.replace(/[\d.]+%/, (r.accuracy * e).toFixed(2) + '%');
+      vals.forEach((v, i) => { v.textContent = String(Math.round(nums[i] * Math.min(1, e * 1.25))); });
+      if (k < 1) raf = requestAnimationFrame(step);
+      else finish();
+    };
+    if (reduce) { finish(); return; }
+    raf = requestAnimationFrame(step);
+    el.addEventListener('pointerdown', (e) => {
+      if (!(e.target as HTMLElement).closest('button') && !el.classList.contains('stamped')) finish();
+    });
   }
 
   private timingHint(r: RunResult): string {

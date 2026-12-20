@@ -19,7 +19,7 @@ The highway has 12 narrow lanes; notes cover a few of them, and a thumb near a n
 | **Tap** | a cyan bar | Touch it as it reaches the line. |
 | **Critical** | a gold bar | The same, worth 1.5× with a little more leeway. |
 | **Hold** | a purple bar with a ribbon behind it | Touch and keep your thumb on the ribbon, following it when it slides. Ticks along it score while you're on. Letting go early only loses the rest. |
-| **Flick** | a pink bar with arrows | Touch and swipe. An up arrow takes any direction; left or right arrows want that way. Some holds end in a flick. |
+| **Flick** | a pink bar with a chevron and big arrows streaming off it | Touch and swipe the way the arrows stream: up takes any direction; left or right want that way. Some holds end in a flick. |
 | **Trace** | a thin green bar with a diamond | Just have a thumb there as it passes. No tap needed. |
 
 Notes on the same beat are joined by a bar: hit them together with both thumbs.
@@ -55,7 +55,8 @@ calibration). The ⚙ button opens all the options:
 - **Note speed** 1.0–12.0 in 0.1 steps. Higher is faster and less cluttered.
 - **Timing offset** −200 to +200 ms in 1 ms steps. **CALIBRATE TIMING** plays clicks: tap along and
   it suggests the offset for your phone and headphones (Bluetooth needs a lot more than wired).
-- **Volumes** for music and tap sounds (subtle by default).
+- **Volumes** for music and hit sounds. Each judgement and note type has its own sound (PERFECT bright, GREAT softer, GOOD a thud; flicks swish, criticals ring).
+- **Vibrate on hits** (Android phones; iPhone browsers can't vibrate).
 - **Chord lines, FAST/LATE text, ALL PERFECT glow, fever effects** on or off.
 - **Quality**: SHARP, BALANCED or LIGHT, for older phones or to save battery.
 
@@ -149,6 +150,10 @@ Pushes to the default branch deploy to GitHub Pages through `.github/workflows/p
 
 ## Versions
 
+- **2.1.0**: polish: bigger flick arrows that stream the way to flick, clearer and louder hit sounds,
+  hit bursts graded by judgement, glowing held notes, a beat pulse on the line, a live AP/FC badge,
+  a rolling score, smoother judgement and combo animations, screen transitions, a song carousel
+  that follows your finger, results that count up and stamp the grade, and vibration on hits.
 - **2.0.0**: rebuilt from scratch as a landscape phone game: 12-lane perspective highway, taps,
   criticals, sliding holds with ticks, flicks (any way, left, right), traces, chords; five
   difficulties per song with levels; audio-clock timing with calibration; life with instant retry;

@@ -218,6 +218,10 @@ sections.play = async ({ browser, url }) => {
     },
   });
   await page.waitForSelector('[data-role="results"]', { timeout: 20000 });
+  await sleep(500);
+  await page.screenshot({ path: join(shots, 'results-counting.png') });
+  // The numbers count up, then the grade stamps down.
+  await page.waitForSelector('.results.done', { timeout: 5000 });
   await page.screenshot({ path: join(shots, 'results.png') });
   const t = await tally(page);
   console.log('    ' + summary(t));

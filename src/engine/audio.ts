@@ -8,7 +8,7 @@
  * hears about any state change through onState().
  */
 
-export type SfxName = 'tap' | 'great' | 'critical' | 'flick' | 'trace' | 'tick' | 'release' | 'click' | 'clickHi';
+export type SfxName = 'tap' | 'great' | 'good' | 'critical' | 'flick' | 'trace' | 'tick' | 'release' | 'click' | 'clickHi';
 
 let ctx: AudioContext | null = null;
 let music: GainNode | null = null;
@@ -25,7 +25,15 @@ export function context(): AudioContext {
     music = ctx.createGain();
     sfx = ctx.createGain();
     music.connect(ctx.destination);
-    sfx.connect(ctx.destination);
+    // Hit sounds go through a gentle limiter, so a dense chord or a stack of ticks stays loud and
+    // clear without clipping.
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -8;
+    limit.knee.value = 6;
+    limit.ratio.value = 6;
+    limit.attack.value = 0.001;
+    limit.release.value = 0.08;
+    sfx.connect(limit).connect(ctx.destination);
     applyVolumes();
     ctx.addEventListener('statechange', () => stateListeners.forEach((fn) => fn(ctx!.state)));
     sfxReady = buildSfx(ctx.sampleRate).catch(() => {});
@@ -168,39 +176,69 @@ async function buildSfx(sampleRate: number): Promise<void> {
     o.stop(at + decay + 0.01);
   };
 
-  const jobs: [SfxName, Promise<AudioBuffer>][] = [
-    // A tight synth "tick-thock": click transient plus a short pitched body.
-    ['tap', make(0.12, (c) => {
+  const hp = (c: OfflineAudioContext, f: number) => { const b = c.createBiquadFilter(); b.type = 'highpass'; b.frequency.value = f; return b; };
+  const bp = (c: OfflineAudioContext, f: number, q: number) => { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; return b; };
+
+  // Each judgement and note type has its own sound, so a player hears what happened without
+  // looking: PERFECT is bright and snappy, GREAT a step duller, GOOD/BAD a soft thud; flicks swish,
+  // criticals ring, traces and ticks tink. All short, with a hard attack right on the hit.
+  const jobs: [SfxName, number, Promise<AudioBuffer>][] = [
+    // PERFECT: a crisp click, a bright pitched "tock" and a little low body.
+    ['tap', 0.95, make(0.14, (c) => {
+      const n = noise(c, 0.02);
+      n.connect(hp(c, 2500)).connect(env(c, 0.9, 0.0005, 0.018)); n.start(0);
+      tone(c, 'triangle', 1900, 950, 0.7, 0.075);
+      tone(c, 'sine', 520, 300, 0.55, 0.09);
+      tone(c, 'square', 3800, 3800, 0.05, 0.02);
+    })],
+    // GREAT: the same family, lower and softer.
+    ['great', 0.75, make(0.12, (c) => {
+      const n = noise(c, 0.015);
+      n.connect(hp(c, 1800)).connect(env(c, 0.5, 0.0005, 0.014)); n.start(0);
+      tone(c, 'triangle', 1250, 700, 0.6, 0.065);
+      tone(c, 'sine', 420, 260, 0.45, 0.07);
+    })],
+    // GOOD / BAD: a muffled thud.
+    ['good', 0.55, make(0.1, (c) => {
+      tone(c, 'sine', 330, 180, 0.8, 0.07);
       const n = noise(c, 0.03);
-      const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 3000;
-      n.connect(f).connect(env(c, 0.5, 0.001, 0.025)); n.start(0);
-      tone(c, 'triangle', 1400, 700, 0.55, 0.07);
+      n.connect(bp(c, 700, 1.2)).connect(env(c, 0.3, 0.001, 0.03)); n.start(0);
     })],
-    ['great', make(0.1, (c) => {
-      tone(c, 'triangle', 1100, 600, 0.4, 0.06);
-    })],
-    // Metallic chime: inharmonic partials, a little longer.
-    ['critical', make(0.45, (c) => {
+    // Critical: the PERFECT click with a bell on top (inharmonic partials ring for a moment).
+    ['critical', 0.95, make(0.5, (c) => {
       const n = noise(c, 0.03);
-      const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 5000;
-      n.connect(f).connect(env(c, 0.45, 0.001, 0.03)); n.start(0);
-      for (const [ratio, peak] of [[1, 0.35], [2.76, 0.22], [5.4, 0.14], [8.93, 0.08]]) tone(c, 'sine', 1320 * ratio, 1320 * ratio * 0.995, peak, 0.38);
+      n.connect(hp(c, 4000)).connect(env(c, 0.8, 0.0005, 0.025)); n.start(0);
+      tone(c, 'triangle', 2100, 1050, 0.45, 0.07);
+      for (const [ratio, peak] of [[1, 0.42], [2.76, 0.26], [5.4, 0.16], [8.93, 0.1]]) tone(c, 'sine', 1480 * ratio, 1480 * ratio * 0.996, peak, 0.42);
     })],
-    // Whoosh / snap: a fast bandpass sweep over noise plus a high blip.
-    ['flick', make(0.16, (c) => {
-      const n = noise(c, 0.16);
-      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2.5;
-      f.frequency.setValueAtTime(1800, 0); f.frequency.exponentialRampToValueAtTime(9000, 0.1);
-      n.connect(f).connect(env(c, 0.9, 0.004, 0.13)); n.start(0);
-      tone(c, 'square', 2400, 3600, 0.08, 0.05);
+    // Flick: a fast rising swish with a snap at the front.
+    ['flick', 0.95, make(0.2, (c) => {
+      const n = noise(c, 0.2);
+      const f = bp(c, 1500, 3);
+      f.frequency.setValueAtTime(1500, 0); f.frequency.exponentialRampToValueAtTime(10000, 0.12);
+      n.connect(f).connect(env(c, 1, 0.003, 0.16)); n.start(0);
+      const k = noise(c, 0.015);
+      k.connect(hp(c, 3000)).connect(env(c, 0.7, 0.0005, 0.012)); k.start(0);
+      tone(c, 'triangle', 1600, 3400, 0.35, 0.07);
     })],
-    ['trace', make(0.06, (c) => { tone(c, 'sine', 2600, 2400, 0.22, 0.045); })],
-    ['tick', make(0.04, (c) => { tone(c, 'sine', 3200, 3000, 0.1, 0.03); })],
-    ['release', make(0.08, (c) => { tone(c, 'triangle', 900, 1200, 0.3, 0.06); })],
-    ['click', make(0.05, (c) => { tone(c, 'square', 1000, 1000, 0.25, 0.03); })],
-    ['clickHi', make(0.05, (c) => { tone(c, 'square', 1500, 1500, 0.3, 0.03); })],
+    // Trace: a short glassy tink.
+    ['trace', 0.7, make(0.08, (c) => { tone(c, 'sine', 2900, 2750, 0.6, 0.055); tone(c, 'sine', 5800, 5600, 0.18, 0.03); })],
+    // Hold tick: quieter still, so long holds don't get noisy.
+    ['tick', 0.4, make(0.05, (c) => { tone(c, 'sine', 3300, 3150, 0.5, 0.032); })],
+    // Hold end: a small rising blip.
+    ['release', 0.75, make(0.1, (c) => { tone(c, 'triangle', 900, 1600, 0.6, 0.07); tone(c, 'sine', 1800, 3000, 0.2, 0.05); })],
+    ['click', 0.6, make(0.05, (c) => { tone(c, 'square', 1000, 1000, 0.25, 0.03); })],
+    ['clickHi', 0.75, make(0.05, (c) => { tone(c, 'square', 1500, 1500, 0.3, 0.03); })],
   ];
-  for (const [name, job] of jobs) buffers.set(name, await job);
+  // Normalise each to its own peak level: loud enough to cut through the music, balanced between them.
+  for (const [name, level, job] of jobs) {
+    const buf = await job;
+    const d = buf.getChannelData(0);
+    let peak = 0;
+    for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+    if (peak > 0) { const k = level / peak; for (let i = 0; i < d.length; i++) d[i] *= k; }
+    buffers.set(name, buf);
+  }
 }
 
 /** A click track (for calibration): `beats` clicks at `bpm`, starting after `lead` seconds. */
