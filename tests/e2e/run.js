@@ -462,13 +462,16 @@ sections.import = async ({ browser, url }) => {
     const beatFit = near / (song.beats.length - 1);
     const q = measure({ chart: c });
     const qs = measure({ chart: c, sounds: song.sounds, onsets: song.onsets, tolerance: 0.03 });
-    lines.push(`${d}: beats on the song's ${(beatFit * 100).toFixed(0)}%, notes on kick/snare/melody ${(qs.onCore * 100).toFixed(0)}%, on hats alone ${(qs.hatOnly * 100).toFixed(1)}%, loud hits with a note ${(qs.loudCovered * 100).toFixed(0)}%, notes on quiet moments ${(qs.quietNotes * 100).toFixed(0)}%`);
+    lines.push(`${d}: beats on the song's ${(beatFit * 100).toFixed(0)}%, notes on kick/snare/melody ${(qs.onCore * 100).toFixed(0)}%, on hats alone ${(qs.hatOnly * 100).toFixed(1)}%, loud hits with a note ${(qs.loudCovered * 100).toFixed(0)}%, notes on quiet moments ${(qs.quietNotes * 100).toFixed(0)}%, holds as long as the sound ${(qs.holdsRing * 100).toFixed(0)}%, timed ends on a stop ${(qs.timedOnStop * 100).toFixed(0)}%, gold on big moments ${(qs.critOnBig * 100).toFixed(0)}% (${qs.criticals}), crossings ${qs.crossings} (${qs.loudUnderCross} over a loud hit)`);
     console.log('    ' + lines[lines.length - 1]);
     assert.ok(beatFit > 0.95, `${d}: the chart's beats follow the song's (${(beatFit * 100).toFixed(0)}%)`);
     assert.ok(qs.onCore >= 0.75, `${d}: notes on kick, snare or melody (${(qs.onCore * 100).toFixed(0)}%)`);
     assert.ok(qs.hatOnly < 0.03, `${d}: notes on hi-hats alone (${(qs.hatOnly * 100).toFixed(1)}%)`);
     // Loudness against the composition (the analyser can't tell instruments apart, so looser than pack charts).
     assert.ok(qs.loudCovered >= 0.6, `${d}: loud hits with a note (${(qs.loudCovered * 100).toFixed(0)}%)`);
+    // Holds and gold against the composition (the analyser hears a mix, so looser than R14/R16).
+    assert.ok(qs.holdsRing >= 0.4, `${d}: holds as long as their sound (${(qs.holdsRing * 100).toFixed(0)}%)`);
+    assert.ok(qs.critOnBig >= 0.75, `${d}: gold notes on a crash (${(qs.critOnBig * 100).toFixed(0)}%)`);
     if (d === 'easy' || d === 'normal') assert.ok(qs.quietNotes <= 0.1, `${d}: notes on quiet moments (${(qs.quietNotes * 100).toFixed(0)}%)`);
     assert.deepEqual(problems(q, d), [], `${d}: chart rules`);
   }

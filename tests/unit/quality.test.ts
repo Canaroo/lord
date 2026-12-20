@@ -100,3 +100,39 @@ test('R12: timed releases from Hard up, crossings and hand-offs from Expert up',
   assert.ok(problems(q, 'hard').some((x) => x.startsWith('R12 crossings')));
   assert.ok(!problems(q, 'expert').some((x) => x.startsWith('R12')));
 });
+
+test('R14–R16: holds as long as their sound, timed ends where it stops, gold on big moments', () => {
+  // Beat 0 (t=1): a note ringing 2 beats (1 s) that stops cleanly; a loud hit at beat 1.
+  // Beat 8 (t=5): a crash. Beat 4 (t=3): an ordinary hit.
+  const onsets = [
+    { t: 1, s: 1, d: 1 }, { t: 1.5, s: 0.9, d: 0.1 }, { t: 3, s: 0.8, d: 0.1 },
+    { t: 5, s: 1, d: 0.2, b: [0.2, 0.3, 0.4, 0.8, 1] },
+  ];
+  const good: ChartNote[] = [
+    { type: 'hold', waypoints: [{ beat: 0, lane: 2, width: 2 }, { beat: 2, lane: 3, width: 2 }], end: 'timed' },
+    { type: 'tap', beat: 1, lane: 8, width: 2 },
+    { type: 'tap', beat: 4, lane: 8, width: 2 },
+    { type: 'tap', beat: 8, lane: 5, width: 3, critical: true },
+  ];
+  const q = measure({ chart: chart(good), onsets, sections: [{ start: 0, end: 16, kind: 'verse' }] });
+  assert.equal(q.holdsRing, 1);
+  assert.equal(q.timedOnStop, 1);
+  assert.equal(q.critOnBig, 1);
+  assert.equal(q.loudUnderCross, 0);
+  assert.deepEqual(problems(q, 'master').filter((x) => /^R1[456]/.test(x)), []);
+
+  // A 4-beat hold on a 2-beat sound with its timed end long after the sound, gold on a plain
+  // hit, and two crossing ribbons over the loud hit at beat 1.
+  const bad: ChartNote[] = [
+    { type: 'hold', waypoints: [{ beat: 0, lane: 1, width: 2 }, { beat: 4, lane: 9, width: 2 }], end: 'timed' },
+    { type: 'hold', waypoints: [{ beat: 0, lane: 9, width: 2 }, { beat: 4, lane: 1, width: 2 }] },
+    { type: 'tap', beat: 4, lane: 5, width: 2, critical: true },
+  ];
+  const q2 = measure({ chart: chart(bad), onsets, sections: [{ start: 0, end: 16, kind: 'verse' }] });
+  assert.equal(q2.holdsRing, 0);
+  assert.equal(q2.timedOnStop, 0);
+  assert.equal(q2.critOnBig, 0);
+  assert.equal(q2.loudUnderCross, 1);
+  const p = problems(q2, 'master');
+  for (const r of ['R14 holds', 'R14 1 crossings', 'R15', 'R16']) assert.ok(p.some((x) => x.startsWith(r)), r);
+});

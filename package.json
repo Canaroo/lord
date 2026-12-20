@@ -1,6 +1,6 @@
 {
   "name": "beat-frets",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "description": "Beat Frets: a mobile, landscape rhythm game with free-width lanes, holds, flicks and traces.",

@@ -6,7 +6,7 @@
  * Each rule has an id (R1, R2…) that the feedback log refers to.
  */
 import { TempoMap } from './compile.ts';
-import { TIERS, type SectionInfo } from './generate.ts';
+import { TIERS, LOUD, isCrash, type SectionInfo } from './generate.ts';
 import type { ChartFile, ChartNote, Difficulty } from './schema.ts';
 import { SUBLANES } from './schema.ts';
 
@@ -27,9 +27,10 @@ export interface QualityInput {
   sections?: SectionInfo[];
   /**
    * How loud each moment is (the analysis onsets: `c` what carries the rhythm, else `s`);
-   * enables the loudness rules R10 and R11.
+   * enables the loudness rules R10 and R11; with `d` (how long each rings) and `b` (its bands),
+   * also the rules that holds, timed ends and criticals follow the music (R14–R16).
    */
-  onsets?: { t: number; s: number; c?: number }[];
+  onsets?: { t: number; s: number; c?: number; d?: number; b?: number[] }[];
   /** How close (s) a note must be to a sound to be on it: exact for pack charts, looser for imports, whose beat grid is tracked. */
   tolerance?: number;
 }
@@ -73,6 +74,14 @@ export interface Quality {
   /** R13: notes per second over the whole chart, and in its busiest 5 seconds. */
   nps: number;
   peakNps: number;
+  /** R14: share of holds whose length is within an 8th of how long their sound rings; crossings with a loud hit under them. */
+  holdsRing?: number;
+  loudUnderCross?: number;
+  /** R15: share of timed ends within a 16th of the moment their sound stops. */
+  timedOnStop?: number;
+  /** R16: share of gold (critical) notes on a crash or a section's first note. */
+  critOnBig?: number;
+  criticals: number;
 }
 
 interface Head { beat: number; t: number; lane: number; width: number; type: string }
@@ -177,7 +186,44 @@ export function measure({ chart, sounds, sections, onsets, tolerance = 0.006 }: 
   for (let i = 0, j = 0; i < times.length; i++) { while (times[i] - times[j] > 5) j++; peak = Math.max(peak, (i - j + 1) / 5); }
   const nps = times.length > 1 ? times.length / Math.max(30, times[times.length - 1] - times[0]) : 0;
 
+  // R14–R16: holds, timed ends and criticals against the sounds themselves.
+  let holdsRing: number | undefined, loudUnderCross: number | undefined, timedOnStop: number | undefined, critOnBig: number | undefined;
+  const crits: number[] = [];
+  for (const x of chart.notes as ChartNote[]) if (x.critical) crits.push(x.type === 'hold' ? x.waypoints[0].beat : x.beat);
+  if (onsets && onsets.some((o) => o.d != null)) {
+    const near = (t: number) => onsets.filter((o) => Math.abs(o.t - t) <= 0.06);
+    const spbAt = (beat: number) => tm.time(beat + 1) - tm.time(beat);
+    let ring = 0, onStop = 0, timed = 0;
+    const crossStarts = new Set<number>();
+    for (const x of holds) {
+      const a = x.waypoints[0], z = x.waypoints[x.waypoints.length - 1];
+      const t0 = tm.time(a.beat), t1 = tm.time(z.beat);
+      const d = Math.max(0, ...near(t0).map((o) => o.d || 0));
+      const ringBeats = d / spbAt(a.beat);
+      if (Math.abs(z.beat - a.beat - ringBeats) <= 0.5) ring++;
+      if (x.end === 'timed') { timed++; if (Math.abs(t1 - (t0 + d)) <= spbAt(a.beat) / 4) onStop++; }
+      if (swaps(x) && holds.some((o) => o !== x && o.waypoints[0].beat === a.beat && swaps(o))) crossStarts.add(a.beat);
+    }
+    holdsRing = holds.length ? ring / holds.length : 1;
+    timedOnStop = timed ? onStop / timed : 1;
+    loudUnderCross = 0;
+    for (const b0 of crossStarts) {
+      const x = holds.find((o) => o.waypoints[0].beat === b0)!;
+      const t0 = tm.time(b0), t1 = tm.time(x.waypoints[x.waypoints.length - 1].beat);
+      if (onsets.some((o) => o.t > t0 + 0.07 && o.t <= t1 + 0.05 && o.s >= LOUD)) loudUnderCross++;
+    }
+    const starts = new Set(secs.map((s) => s.start));
+    const big = crits.filter((beat) => starts.has(beat) || near(tm.time(beat)).some((o) => isCrash(o)) ||
+      (sounds || []).some((s) => s.inst === 'crash' && Math.abs(s.t - tm.time(beat)) <= tolerance));
+    critOnBig = crits.length ? big.length / crits.length : 1;
+  }
+
   const q: Quality = {
+    holdsRing,
+    loudUnderCross,
+    timedOnStop,
+    critOnBig,
+    criticals: crits.length,
     heads: heads.length,
     centre: sided.filter((h) => mid(h) > 4 && mid(h) < 8).length / ns,
     left: sided.filter((h) => mid(h) < SUBLANES / 2).length / ns,
@@ -295,6 +341,12 @@ export const RULES = {
   crossTiers: new Set<Difficulty>(['expert', 'master', 'overdrive']),
   /** R13: each tier this much busier than the one below, on average over the pack (see the report). */
   stepUp: 1.15,
+  /** R14: holds that last as long as their sound rings (to an 8th). */
+  holdsRing: 0.95,
+  /** R15: timed ends where the sound stops (to a 16th). */
+  timedOnStop: 0.95,
+  /** R16: criticals on a crash or a section's first note. */
+  critOnBig: 0.95,
 };
 
 /** What a chart breaks: one line per rule, empty when it passes. */
@@ -317,6 +369,9 @@ export function problems(q: Quality, difficulty: Difficulty): string[] {
   if (q.quietNotes != null && q.quietNotes > RULES.quietMax[difficulty]) out.push(`R11 notes on quiet moments ${pct(q.quietNotes)} > ${pct(RULES.quietMax[difficulty])}`);
   if (!RULES.timedTiers.has(difficulty) && q.timedEnds > 0) out.push(`R12 timed releases on ${difficulty}`);
   if (!RULES.crossTiers.has(difficulty) && q.crossings + q.handoffs > 0) out.push(`R12 crossings or hand-offs on ${difficulty}`);
-  if (RULES.timedTiers.has(difficulty) && q.timedEnds + q.freeEnds >= 6 && (q.timedEnds === 0 || q.freeEnds === 0)) out.push(`R12 only one kind of hold end (${q.timedEnds} timed, ${q.freeEnds} let-go)`);
+  if (q.holdsRing != null && q.holdsRing < RULES.holdsRing) out.push(`R14 holds as long as their sound ${pct(q.holdsRing)} < ${pct(RULES.holdsRing)}`);
+  if (q.loudUnderCross) out.push(`R14 ${q.loudUnderCross} crossings over a loud hit`);
+  if (q.timedOnStop != null && q.timedOnStop < RULES.timedOnStop) out.push(`R15 timed ends where the sound stops ${pct(q.timedOnStop)} < ${pct(RULES.timedOnStop)}`);
+  if (q.critOnBig != null && q.critOnBig < RULES.critOnBig) out.push(`R16 criticals on a crash or section start ${pct(q.critOnBig)} < ${pct(RULES.critOnBig)}`);
   return out;
 }

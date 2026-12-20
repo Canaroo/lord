@@ -8,7 +8,7 @@
  * and in Node (module.exports) so it can be unit tested.
  */
 export const BeatAnalyzer = (function () {
-  const VERSION = 2; // 2: onsets carry a sustain length (d)
+  const VERSION = 3; // 2: onsets carry a sustain length (d); 3: a ring ends at its band's next hit, and cymbal ring (cy)
   const FFT_SIZE = 1024;
   const HOP = 256;
   // 5 bands, low → high. Lane 0 follows the kick/bass, lane 4 the hats/cymbals.
@@ -234,6 +234,9 @@ export const BeatAnalyzer = (function () {
     // something you'd hold.
     const maxSustain = Math.round(4 * frameRate);
     const SUSTAIN_BANDS = NUM_BANDS - 1;
+    // Each band's hits, in order: a ring ends when its band is struck again (the next note).
+    const hitsIn = Array.from({ length: SUSTAIN_BANDS }, (_, b) => rawOnsets
+      .filter((o) => o.bands[b] >= 0.5 * (Math.max(...o.bands) || 1)).map((o) => o.f));
     const sustain = rawOnsets.map((o) => {
       const bandMax = Math.max(...o.bands) || 1;
       let best = 0;
@@ -247,12 +250,37 @@ export const BeatAnalyzer = (function () {
         for (let k = o.f; k < Math.min(nFrames, o.f + 4); k++) peak = Math.max(peak, L[k]);
         if (peak - floor < 0.05) continue;
         const cut = floor + 0.3 * (peak - floor);
-        const end = Math.min(nFrames, o.f + maxSustain);
+        const again = hitsIn[b].find((f) => f > o.f + 1);
+        const end = Math.min(nFrames, o.f + maxSustain, again ?? Infinity);
         let k = o.f + 1;
         while (k < end && L[k] >= cut) k++;
         best = Math.max(best, (k - o.f) / frameRate);
       }
       return best;
+    });
+
+    // Cymbal ring: how long the top band stays up after the hit, judged by its lowest level over
+    // a quarter second (so a run of hi-hats, which dies between hits, doesn't count). A crash
+    // rings on for a second or more; that's what marks a big moment in a mix.
+    const TOP = NUM_BANDS - 1, W = Math.round(0.25 * frameRate);
+    const topRing = rawOnsets.map((o) => {
+      const L = level[TOP];
+      let floor = Infinity;
+      for (let k = Math.max(0, o.f - 8); k < o.f; k++) floor = Math.min(floor, L[k]);
+      if (!Number.isFinite(floor)) floor = 0;
+      let peak = 0;
+      for (let k = o.f; k < Math.min(nFrames, o.f + 4); k++) peak = Math.max(peak, L[k]);
+      if (peak - floor < 0.05) return 0;
+      const cut = floor + 0.4 * (peak - floor);
+      const end = Math.min(nFrames - W, o.f + maxSustain);
+      let k = o.f + 1;
+      while (k < end) {
+        let m = Infinity;
+        for (let j = k; j < k + W; j++) m = Math.min(m, L[j]);
+        if (m < cut) break;
+        k++;
+      }
+      return (k - o.f) / frameRate;
     });
 
     const onsets = rawOnsets.map((o, i) => {
@@ -262,6 +290,7 @@ export const BeatAnalyzer = (function () {
         s: +Math.min(1, o.strength / strengthRef).toFixed(3),
         b: o.bands.map((x) => +(x / bandMax).toFixed(2)),
         d: +sustain[i].toFixed(2),
+        cy: +topRing[i].toFixed(2),
       };
     });
     progress(0.85);

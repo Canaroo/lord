@@ -41,10 +41,32 @@ game checks automatically rather than something we hope stays fixed.
 | **R9** | VIS | Notes are thick enough to read at a glance, not slivers. | 0.42 of a lane tall, at most 7.5% of the screen | `engine.test.ts` (layout); screenshots |
 | **R10** | RHY | Loudest sound wins: a loud hit (the loudest sound within half a bar either side) gets a note whenever there's room for one: no thumb on a hold, and no note on an equally loud hit closer than the tier's spacing. | Pack charts: Easy ≥80%, Normal ≥85%, Hard ≥90%, Expert ≥93%, Master/Overdrive ≥95% (currently 97–100%). Imports: ≥60% | `quality.test.ts`; e2e **import** |
 | **R11** | RHY | No notes on quiet moments: a note sits on a sound at least 0.7× as loud as the loudest one around it. Quieter melody notes come in only from Master up. | Easy ≤2%, Normal ≤5%, Hard/Expert ≤6% (currently 0%); Master ≤35%, Overdrive ≤40% (currently 16%). Imports: Easy/Normal ≤10% | `quality.test.ts`; e2e **import** |
-| **R12** | TYP | Two kinds of hold end, and crossings, at the right tiers. A *timed* end (solid outlined cap) is judged on the lift, 1.5× the tap windows; a *let-go-whenever* end (thin) only needs you on it to the end. Crossing holds swap sides; a hand-off crosses to the far side for the other thumb. | Timed ends from Hard up, and a chart with 6+ holds has both kinds; crossings and hand-offs from Expert up only | `quality.test.ts`, `judge.test.ts`; e2e **play** (Note Lab) |
-| **R13** | DIF | Each difficulty is clearly harder than the one below. | Pack average notes per second ≥1.15× the tier below (currently 1.6 · 2.3 · 3.2 · 3.8 · 4.9 · 5.8) | `npm run chart-report` |
-
+| **R12** | TYP | Two kinds of hold end, and crossings, at the right tiers. A *timed* end (solid outlined cap) is judged on the lift, 1.5× the tap windows; a *let-go-whenever* end (thin) only needs you on it to the end. Crossing holds swap sides; a hand-off crosses to the far side for the other thumb. | Timed ends from Hard up; crossings and hand-offs from Expert up only. (Until 2.4.0 a chart with 6+ holds also had to have both kinds of end; since 2.5.0 R15 decides which ends are timed.) | `quality.test.ts`, `judge.test.ts`; e2e **play** (Note Lab) |
+| **R13** | DIF | Each difficulty is clearly harder than the one below. | Pack average notes per second ≥1.15× the tier below (currently 1.6 · 2.2 · 3.2 · 3.9 · 5.1 · 6.0) | `npm run chart-report` |
+| **R14** | RHY / TYP | Every hold is a sound that rings: it starts with the note and lasts as long as you hear it. A crossing goes only on a long held note (1½ beats or more, or two notes held at once) with no loud hit under it; songs without one get none. | Pack charts: ≥95% of holds within an 8th of their sound's length (currently 100%); 0 crossings over a loud hit (0.6+). Imports, against the composition: ≥40% (currently 44–80%) | `quality.test.ts`; e2e **import** |
+| **R15** | TYP | A timed release is where the held sound clearly stops: the sound ends on the grid and nothing new starts in the 16th before. Every other hold gets the let-go-whenever end. | ≥95% of timed ends within a 16th of the sound stopping (currently 100%) | `quality.test.ts`; e2e **import** (logged) |
+| **R16** | TYP | Gold (critical) notes mark the big moments only: a crash, or the first note of a section. | ≥95% of criticals (currently 100%). Imports: ≥75% on a crash (currently 87–93%) | `quality.test.ts`; e2e **import** |
 ## Log
+
+### 2026-12-20, batch 4 → version 2.5.0
+
+Decisions taken with the user before building: crossings **only on held notes** (as long as the
+sound, no loud hit inside, none in songs without such moments); **every hold is a ringing sound**
+(no holds added for variety); timed releases **only where a sound clearly stops**; criticals **only
+on big moments** (crashes and section starts). Flicks, chords and hand-offs were left as they are.
+
+Measured first (2.4.0 charts against the music): crossings whose length matched a ringing sound
+Expert 9%, Master 23%, Overdrive 15%; ordinary holds about 50%; timed ends where a sound ends
+52–68%; each crossing dropped about 2 loud hits.
+
+| # | Feedback (as given) | Category | Rule | What changed | Before → after |
+| --- | --- | --- | --- | --- | --- |
+| 1 | "For the cross notes, you need to make them match the rhythm of the song. I feel like that's something you're struggling with. You're just throwing notes in." | RHY / TYP | R14 | A crossing now starts on a note that rings for 1½ beats or more (or two held at once) and lasts exactly as long as it rings. It goes only where no loud hit falls inside. Quieter notes under it are left out, the same way each time the music repeats. Crossings no longer come from a timer. | Crossings over a loud hit per song: Expert 1.6 → 0, Master 3.9 → 0, Overdrive 5.6 → 0. Crossings per song: Expert 1.6 → 0.9, Master 4.0 → 0.9, Overdrive 5.9 → 1.4. These are fewer because only real held notes qualify. |
+| 2 | "Whenever you're placing a note, make it meaningful because I still find that you're placing things just to place them. A lot of things don't actually follow the rhythm of the song in any way whatsoever." | RHY / TYP | R14, R15, R16 | **Holds:** only on a note that rings, ending when it stops (to a 16th). The "slide bar" holds added at bar starts for variety are gone. A ringing note becomes a hold rather than a chord. On Normal, sparse notes (a beat apart) can come under a hold for the other thumb. **Timed ends:** only where the held sound stops cleanly; the rest let go whenever. **Gold:** every section's first note and every crash (a bar apart), none by chance and none on the last note. **Placement:** the melody now maps onto each thumb's own half, since fewer holds no longer pulled the thumbs to the sides. **Imports:** a ring now ends at its band's next hit, and crashes are told from hi-hats by how long the cymbal rings (all 31 crashes in four test songs found, 5 false out of 2,500 hits). | Holds as long as their sound: Easy 35% → 100%, Normal 33% → 100%, Hard 61% → 100%, Expert 38% → 100%, Master 42% → 100%, Overdrive 34% → 100%. Timed ends where the sound stops: Hard 61% → 100%, Expert 33% → 100%, Master 43% → 100%, Overdrive 28% → 100%. Holds per song: Easy 4.3 → 3.3, Normal 4.4 → 11.0, Hard 16.0 → 14.2, Expert 18.6 → 14.7, Master 24.9 → 19.7, Overdrive 28.3 → 28.7. Gold per song: about 5 → 7–9. Imported song, holds as long as the sound: Normal 14% → 75%, Hard 56% → 80%, Overdrive 33% → 58%; gold on a crash 0% → 87–93%. Loud hits, quiet notes and notes/s barely moved. |
+
+**Known limits:** songs made of short hits (Ringmaster's Gallop) now have only a few holds,
+because nothing in them rings. An imported song is one mixed track, so how long a note rings is
+still a guess there (R14 for imports is checked against the composition, at ≥40%).
 
 ### 2026-12-20, batch 3 → version 2.4.0
 
