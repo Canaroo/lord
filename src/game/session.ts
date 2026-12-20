@@ -174,6 +174,7 @@ export class Session {
       }
     }
     const t = this.clock.songTime(ts);
+    if (f.inZone) this.o.renderer.touch(f.lane);
     const hit = this.judge.tap(f, t);
     if (hit && hit.kind !== 'flick') this.sound(hit, hit.result!);
   }
@@ -181,7 +182,10 @@ export class Session {
   move(tr: Track, ts: number, flick: Flick | null): void {
     if (!this.running || this.paused || !flick) return;
     const obj = this.judge.flick(this.finger(tr), this.clock.songTime(ts), flick.vx, flick.vy);
-    if (obj) Audio.play(obj.critical ? 'critical' : 'flick');
+    if (obj) {
+      Audio.play('flick');
+      if (obj.critical) Audio.play('critical', 0, 0.8);
+    }
   }
 
   up(tr: Track, ts: number, cancelled: boolean): void {
@@ -204,7 +208,7 @@ export class Session {
     else if (o.kind === 'holdTick') Audio.play('tick');
     else if (o.kind === 'trace' || (o.kind === 'holdStart' && o.style === 'trace')) Audio.play('trace');
     else if (o.kind === 'holdEnd') Audio.play('release');
-    else Audio.play(r === 'perfect' ? 'tap' : 'great');
+    else Audio.play(r === 'perfect' ? 'tap' : r === 'great' ? 'great' : 'good');
   }
 
   private judged(e: JudgeEvent) {
@@ -216,8 +220,17 @@ export class Session {
     // Sounds for what the frame judged (taps and flicks sound from their own handlers).
     const k = e.obj.kind;
     if (k === 'trace' || k === 'holdTick' || (k === 'holdEnd' && e.obj.style !== 'flick') || (k === 'holdStart' && e.obj.style === 'trace')) this.sound(e.obj, e.result);
-    if (e.result === 'miss' && this.o.settings.haptics && navigator.vibrate) navigator.vibrate(18);
+    if (this.o.settings.haptics && typeof navigator.vibrate === 'function') this.buzz(e);
     if (this.o.onJudge) this.o.onJudge(e);
+  }
+
+  /** A short buzz for a hit (Android; iPhone browsers have no vibration). Ticks stay silent. */
+  private buzz(e: JudgeEvent) {
+    const o = e.obj;
+    if (o.kind === 'holdTick' && e.result !== 'miss') return;
+    const flick = o.kind === 'flick' || (o.kind === 'holdEnd' && o.style === 'flick');
+    const ms = e.result === 'miss' ? 35 : e.result === 'bad' || e.result === 'good' ? 6 : flick ? 18 : o.critical ? 14 : 9;
+    try { navigator.vibrate(ms); } catch { /* not allowed */ }
   }
 
   // ---- frames ----

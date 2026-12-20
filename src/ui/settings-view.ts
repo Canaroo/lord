@@ -9,7 +9,7 @@ const TOGGLES: Partial<Record<SettingKey, [string, string]>> = {
   fastLate: ['FAST / LATE', 'Shows which way a GREAT or worse missed'],
   apIndicator: ['All-perfect glow', 'The combo turns gold while every hit is PERFECT'],
   fever: ['Fever lighting', 'The stage lights up in choruses and on long combos'],
-  haptics: ['Vibrate on a miss', 'Android phones'],
+  haptics: ['Vibrate on hits', 'A short buzz on every note. Android phones (iPhone browsers can’t vibrate)'],
 };
 
 function value(key: SettingKey, s: Settings): string {

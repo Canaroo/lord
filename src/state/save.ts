@@ -25,7 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speed: 8,
   offsetMs: 0,
   music: 0.85,
-  sfx: 0.35,
+  sfx: 0.6,
   chordLines: true,
   fastLate: true,
   apIndicator: true,
@@ -55,6 +55,8 @@ export interface SaveData {
   best: Record<string, Best>;
   pending: Pending[];
   calibrated: boolean;
+  /** Set once the 2.1 louder-hit-sounds default has been applied to an old save. */
+  sfx21?: boolean;
 }
 
 const KEY = 'beatfrets.v3';
@@ -66,7 +68,7 @@ function uid(): string {
 }
 
 function fresh(): SaveData {
-  return { version: 3, profileId: uid(), initials: null, settings: { ...DEFAULT_SETTINGS }, best: {}, pending: [], calibrated: false };
+  return { version: 3, profileId: uid(), initials: null, settings: { ...DEFAULT_SETTINGS }, best: {}, pending: [], calibrated: false, sfx21: true };
 }
 
 export function clampSettings(s: Partial<Settings>): Settings {
@@ -91,6 +93,8 @@ export class Store {
       if (raw) {
         const d = JSON.parse(raw) as Partial<SaveData>;
         this.data = { ...fresh(), ...d, settings: clampSettings(d.settings || {}), version: 3 };
+        // 2.1 made hit sounds clearer and louder by default: move the old default along with it.
+        if (!d.sfx21) { if (this.data.settings.sfx === 0.35) this.data.settings.sfx = DEFAULT_SETTINGS.sfx; this.data.sfx21 = true; }
       }
     } catch { /* corrupt: start fresh */ }
   }

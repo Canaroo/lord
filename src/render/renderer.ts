@@ -105,12 +105,33 @@ export class Renderer {
   private rnext = 0;
   private readonly F = 32;
   private fl = new Float32Array(this.F); private fw = new Float32Array(this.F);
-  private flife = new Float32Array(this.F); private fcol = new Uint8Array(this.F);
+  private flife = new Float32Array(this.F); private fcol = new Uint8Array(this.F); private fint = new Float32Array(this.F);
   private fnext = 0;
-  private popup = { text: '', color: '', at: -9, sub: '', subColor: '' };
+  // Flares: a burst of light along the line where a note was hit.
+  private readonly Q = 24;
+  private qx0 = new Float32Array(this.Q); private qx1 = new Float32Array(this.Q);
+  private qlife = new Float32Array(this.Q); private qcol = new Uint8Array(this.Q); private qint = new Float32Array(this.Q);
+  private qnext = 0;
+  // Streaks: a flicked note's arrow shooting off the way it was flicked.
+  private readonly S = 16;
+  private sx = new Float32Array(this.S); private sy = new Float32Array(this.S);
+  private sdir = new Uint8Array(this.S); private slife = new Float32Array(this.S); private scrit = new Uint8Array(this.S); private ssize = new Float32Array(this.S);
+  private snext = 0;
+  private flares: HTMLCanvasElement[] = [];
+  private popup = { text: '', color: '', at: -9, sub: '', subColor: '', miss: false };
   private comboAt = -9;
+  private lastCombo = 0;
+  private broken = { value: 0, at: -9 };
+  private milestoneAt = -9;
+  private shownScore = 0;
+  private lifeLag = 1000;
+  private lifeHitAt = -9;
+  private lastLife = 1000;
+  private badge = { kind: '', lost: '', lostAt: -9 };
   private lastFrame = 0;
   private gridPhase = 0;
+  private now = 0;
+  private dt = 0;
 
   constructor(el: HTMLCanvasElement) {
     this.el = el;
@@ -311,37 +332,56 @@ export class Renderer {
       this.notes.set(look, slice(look, false));
       this.notes.set(look + ':thin', slice(look, true));
     }
-    // Flick arrows: chevrons pointing up, up-left, up-right.
+    // Flick arrows: one bold chevron per direction (drawn in a moving stack), and a small
+    // chevron mark for the note body.
     this.arrows.clear();
+    const chevron = (g: CanvasRenderingContext2D, S: number) => {
+      g.beginPath();
+      g.moveTo(0, -S * 0.3);
+      g.lineTo(S * 0.38, S * 0.08);
+      g.lineTo(S * 0.24, S * 0.22);
+      g.lineTo(0, -S * 0.02);
+      g.lineTo(-S * 0.24, S * 0.22);
+      g.lineTo(-S * 0.38, S * 0.08);
+      g.closePath();
+    };
+    const rot: Record<string, number> = { up: 0, left: -Math.PI / 2, right: Math.PI / 2 };
     for (const look of ['flick', 'critical'] as Look[]) {
       for (const dir of ['up', 'left', 'right']) {
-        const S = Math.round(H * 2.2);
+        const S = Math.round(H * 2.6);
         const [c, g] = canvas(S, S);
         g.translate(S / 2, S / 2);
-        g.rotate(dir === 'left' ? -0.6 : dir === 'right' ? 0.6 : 0);
+        g.rotate(rot[dir]);
         const [c0, c1, glow] = COLORS[look];
         g.shadowColor = glow;
-        g.shadowBlur = S * 0.12;
-        const grad = g.createLinearGradient(0, -S * 0.35, 0, S * 0.3);
+        g.shadowBlur = S * 0.14;
+        const grad = g.createLinearGradient(0, -S * 0.3, 0, S * 0.22);
         grad.addColorStop(0, c0);
         grad.addColorStop(1, c1);
         g.fillStyle = grad;
-        g.strokeStyle = 'rgba(255,255,255,0.9)';
-        g.lineWidth = Math.max(1, S * 0.03);
-        for (const off of [0.12, -0.12]) {
-          g.beginPath();
-          g.moveTo(0, -S * 0.32 + off * S);
-          g.lineTo(S * 0.3, -S * 0.04 + off * S);
-          g.lineTo(S * 0.18, S * 0.06 + off * S);
-          g.lineTo(0, -S * 0.12 + off * S);
-          g.lineTo(-S * 0.18, S * 0.06 + off * S);
-          g.lineTo(-S * 0.3, -S * 0.04 + off * S);
-          g.closePath();
-          g.fill();
-          g.stroke();
-        }
+        chevron(g, S);
+        g.fill();
+        g.shadowBlur = 0;
+        g.strokeStyle = 'rgba(255,255,255,0.95)';
+        g.lineWidth = Math.max(1.2, S * 0.035);
+        g.lineJoin = 'round';
+        g.stroke();
         this.arrows.set(look + ':' + dir, c);
       }
+    }
+    for (const dir of ['up', 'left', 'right']) {
+      const S = Math.round(H * 1.1);
+      const [c, g] = canvas(S, S);
+      g.translate(S / 2, S / 2);
+      g.rotate(rot[dir]);
+      g.fillStyle = '#ffffff';
+      g.strokeStyle = 'rgba(60,0,40,0.7)';
+      g.lineWidth = Math.max(1, S * 0.06);
+      g.lineJoin = 'round';
+      chevron(g, S * 0.9);
+      g.stroke();
+      g.fill();
+      this.arrows.set('mark:' + dir, c);
     }
     // Diamonds: trace nodes and hold ticks.
     this.diamond.clear();
@@ -375,6 +415,21 @@ export class Renderer {
       g.fillRect(0, 0, S, S);
       return c;
     });
+    // Hit flares: a soft horizontal burst, white in the middle, one per colour.
+    this.flares = dotColors.map((col) => {
+      const W = Math.round(128 * k), Hh = Math.round(48 * k);
+      const [c, g] = canvas(W, Hh);
+      g.translate(W / 2, Hh / 2);
+      g.scale(W / Hh, 1);
+      const r = g.createRadialGradient(0, 0, 0, 0, 0, Hh / 2);
+      r.addColorStop(0, 'rgba(255,255,255,1)');
+      r.addColorStop(0.18, col);
+      r.addColorStop(0.55, col + '55');
+      r.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = r;
+      g.fillRect(-Hh / 2, -Hh / 2, Hh, Hh);
+      return c;
+    });
     // A lane flash column.
     const [col, cg] = canvas(32, Math.round(L.h * 0.45 * k));
     const grad = cg.createLinearGradient(0, col.height, 0, 0);
@@ -405,7 +460,7 @@ export class Renderer {
     return 0;
   }
 
-  /** A note was hit: flash its lanes, ring, sparks. */
+  /** A note was hit: flash its lanes, a flare along the line, a ring, sparks; flicks shoot their arrow. */
   hit(o: Obj, result: Judgement, lane: number): void {
     if (result === 'miss') return;
     const L = this.L;
@@ -413,31 +468,62 @@ export class Renderer {
     const ci = this.colorIndex(o);
     const center = o.kind === 'holdTick' ? lane : o.lane + o.width / 2;
     const x = xAt(L, center, 1), y = L.yJ;
+    // Brighter and bigger the better the timing, so PERFECT reads at a glance.
+    const power = result === 'perfect' ? 1 : result === 'great' ? 0.7 : result === 'good' ? 0.45 : 0.25;
+    const halfW = (o.width / SUBLANES) * L.wJ * 0.5;
     if (!small) {
       const f = this.fnext++ % this.F;
-      this.fl[f] = o.lane; this.fw[f] = o.width; this.flife[f] = 1; this.fcol[f] = ci;
-      const r = this.rnext++ % this.R;
-      this.rx[r] = x; this.ry[r] = y; this.rw[r] = (o.width / SUBLANES) * L.wJ * 0.5 + 10; this.rlife[r] = 1; this.rcol[r] = ci;
+      this.fl[f] = o.lane; this.fw[f] = o.width; this.flife[f] = 1; this.fcol[f] = ci; this.fint[f] = power;
+      const q = this.qnext++ % this.Q;
+      this.qx0[q] = x - halfW; this.qx1[q] = x + halfW; this.qlife[q] = 1; this.qcol[q] = ci; this.qint[q] = power;
+      if (result === 'perfect' || result === 'great') {
+        const r = this.rnext++ % this.R;
+        this.rx[r] = x; this.ry[r] = y; this.rw[r] = halfW + 10; this.rlife[r] = 1; this.rcol[r] = ci;
+        if (o.critical && result === 'perfect') {
+          const r2 = this.rnext++ % this.R;
+          this.rx[r2] = x; this.ry[r2] = y; this.rw[r2] = halfW * 1.15 + 14; this.rlife[r2] = 1.2; this.rcol[r2] = 1;
+        }
+      }
+      const flick = o.kind === 'flick' || (o.kind === 'holdEnd' && o.style === 'flick');
+      if (flick) {
+        const st = this.snext++ % this.S;
+        this.sx[st] = x; this.sy[st] = y - L.noteH * 0.8; this.slife[st] = 1; this.scrit[st] = o.critical ? 1 : 0;
+        this.sdir[st] = o.dir === 'left' ? 1 : o.dir === 'right' ? 2 : 0;
+        this.ssize[st] = Math.min(1.5, 0.85 + o.width * 0.1);
+      }
+    } else {
+      const q = this.qnext++ % this.Q;
+      const hw = Math.min(halfW, L.laneW * 1.2);
+      this.qx0[q] = x - hw; this.qx1[q] = x + hw; this.qlife[q] = 0.7; this.qcol[q] = ci; this.qint[q] = 0.5;
     }
-    const n = small ? 3 : result === 'perfect' ? (o.critical ? 22 : 12) : 6;
-    const spread = (o.width / SUBLANES) * L.wJ * 0.5;
+    const n = small ? 3 : result === 'perfect' ? (o.critical ? 24 : 14) : result === 'great' ? 8 : 4;
+    const up = o.kind === 'flick' || o.style === 'flick';
+    const side = o.dir === 'left' ? -1 : o.dir === 'right' ? 1 : 0;
     for (let i = 0; i < n; i++) {
       const p = this.pnext++ % this.P;
-      this.px[p] = x + (Math.random() * 2 - 1) * spread;
+      this.px[p] = x + (Math.random() * 2 - 1) * halfW;
       this.py[p] = y;
-      const up = o.kind === 'flick' || o.style === 'flick';
-      this.pvx[p] = (Math.random() * 2 - 1) * (small ? 60 : 160);
-      this.pvy[p] = -(up ? 260 + Math.random() * 380 : 90 + Math.random() * 260);
+      this.pvx[p] = (Math.random() * 2 - 1) * (small ? 60 : 160) + (up ? side * 320 : 0);
+      this.pvy[p] = -(up ? 260 + Math.random() * 380 : 90 + Math.random() * 260) * (0.6 + 0.4 * power);
       this.pmax[p] = this.plife[p] = 0.35 + Math.random() * 0.35;
       this.psize[p] = (small ? 5 : o.critical ? 11 : 8) * (0.6 + Math.random() * 0.6);
       this.pcol[p] = Math.random() < 0.25 ? 5 : ci;
     }
   }
 
+  /** A finger touched the highway: a faint flash in its lane, so every touch is seen. */
+  touch(lane: number): void {
+    if (lane < -0.5 || lane > SUBLANES + 0.5) return;
+    const f = this.fnext++ % this.F;
+    const w = 1.6;
+    this.fl[f] = Math.max(0, Math.min(SUBLANES - w, lane - w / 2)); this.fw[f] = w; this.flife[f] = 0.8; this.fcol[f] = 5; this.fint[f] = 0.28;
+  }
+
   judgement(result: Judgement, delta: number, wrongDir: boolean, fastLate: boolean, now: number): void {
     this.popup.text = JUDGE_TEXT[result];
     this.popup.color = JUDGE_COLOR[result];
     this.popup.at = now;
+    this.popup.miss = result === 'miss';
     this.popup.sub = '';
     if (wrongDir && fastLate) { this.popup.sub = 'FLICK'; this.popup.subColor = '#ff6ad5'; }
     else if (fastLate && (result === 'great' || result === 'good' || result === 'bad')) {
@@ -449,8 +535,10 @@ export class Renderer {
   comboPop(now: number): void { this.comboAt = now; }
 
   reset(): void {
-    this.plife.fill(0); this.rlife.fill(0); this.flife.fill(0);
-    this.popup.at = -9; this.comboAt = -9;
+    this.plife.fill(0); this.rlife.fill(0); this.flife.fill(0); this.qlife.fill(0); this.slife.fill(0);
+    this.popup.at = -9; this.comboAt = -9; this.milestoneAt = -9; this.broken.at = -9;
+    this.lastCombo = 0; this.shownScore = 0; this.lifeLag = 1000; this.lastLife = 1000; this.lifeHitAt = -9;
+    this.badge = { kind: '', lost: '', lostAt: -9 };
   }
 
   // ---- frames ----------------------------------------------------------------------------------
@@ -491,6 +579,8 @@ export class Renderer {
     const now = performance.now() / 1000;
     const dt = Math.min(0.05, Math.max(0, now - (this.lastFrame || now)));
     this.lastFrame = now;
+    this.now = now;
+    this.dt = v.paused ? 0 : dt;
     const fever = v.feverFx ? v.fever : 0;
 
     // Sky, floor, highway.
@@ -506,12 +596,26 @@ export class Renderer {
     if (fever > 0.01) { g.globalAlpha = fever; g.drawImage(this.roadFever, 0, 0); g.globalAlpha = 1; }
     g.setTransform(k, 0, 0, k, 0, 0);
 
-    // The beat pulses the rails.
-    const beatK = 1 - (v.beat - Math.floor(v.beat));
-    if (v.beat >= 0) {
+    // The beat pulses the line and the rails (stronger on the first beat of a bar). It decays fast,
+    // so it marks the tempo without blurring where the line is.
+    if (v.beat >= 0 && !v.paused) {
+      const ph = v.beat - Math.floor(v.beat);
+      const down = Math.floor(v.beat) % 4 === 0;
+      const kick = Math.pow(1 - ph, 3) * (down ? 1 : 0.6);
       g.globalCompositeOperation = 'lighter';
-      g.globalAlpha = 0.18 * beatK * beatK * (0.5 + fever);
+      g.globalAlpha = (0.22 + 0.2 * fever) * kick;
       g.drawImage(this.lineGlow, xAt(L, 0, 1), L.yJ - L.noteH * 1.5, L.wJ, L.noteH * 3);
+      const sT = scaleAt(L, 1), yT = yAt(L, 1);
+      g.globalAlpha = 0.5 * kick;
+      g.lineWidth = 2 + 2 * kick;
+      g.strokeStyle = fever > 0.5 ? '#ffe08a' : '#ffffff';
+      g.beginPath();
+      g.moveTo(xAt(L, 0, sT), yT); g.lineTo(xAt(L, 0, 1), L.yJ);
+      g.moveTo(xAt(L, SUBLANES, sT), yT); g.lineTo(xAt(L, SUBLANES, 1), L.yJ);
+      g.stroke();
+      g.globalAlpha = 0.35 * kick;
+      g.fillStyle = '#ffffff';
+      g.fillRect(xAt(L, 0, 1), L.yJ - 1, L.wJ, 2);
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
     }
@@ -531,8 +635,9 @@ export class Renderer {
     g.globalCompositeOperation = 'lighter';
     for (let i = 0; i < this.F; i++) {
       if (this.flife[i] <= 0) continue;
-      this.flife[i] -= dt * 5;
-      g.globalAlpha = Math.max(0, this.flife[i]) * 0.7;
+      this.flife[i] -= this.dt * 4.5;
+      const fl = Math.max(0, this.flife[i]);
+      g.globalAlpha = fl * fl * 0.85 * this.fint[i];
       const x0 = xAt(L, this.fl[i], 1), x1 = xAt(L, this.fl[i] + this.fw[i], 1);
       const hh = this.column.height / k;
       g.drawImage(this.column, x0, L.yJ - hh, x1 - x0, hh);
@@ -543,7 +648,7 @@ export class Renderer {
     this.drawHolds(v);
     if (v.chordLines) this.drawChords(v);
     this.drawNotes(v);
-    this.drawFx(dt);
+    this.drawFx(this.dt);
     this.drawHud(v, now);
   }
 
@@ -598,10 +703,26 @@ export class Renderer {
         const s = scaleAt(L, d);
         this.stamp(this.diamond.get(crit ? 'critical' : 'hold')!, xAt(L, span.lane + span.width / 2, s), yAt(L, d), s * 0.7);
       }
-      // While it's held, its head rides the line.
+      // While it's held, its head rides the line in a pulsing column of light, throwing sparks.
       if (live && v.t > h.t0 && v.t < h.t1) {
         holdSpan(h, v.t, span);
+        const x0 = xAt(L, span.lane, 1), x1 = xAt(L, span.lane + span.width, 1);
+        const hh = this.column.height / this.scale;
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = 0.4 + 0.18 * Math.sin(this.now * 18);
+        g.drawImage(this.column, x0, L.yJ - hh, x1 - x0, hh);
+        g.globalAlpha = 0.55 + 0.25 * Math.sin(this.now * 18);
+        g.drawImage(this.flares[crit ? 1 : 3], x0 - 10, L.yJ - L.noteH, x1 - x0 + 20, L.noteH * 2);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
         this.bar(crit ? 'critical' : 'hold', span.lane, span.width, 0, false);
+        if (Math.random() < this.dt * 40) {
+          const p = this.pnext++ % this.P;
+          this.px[p] = x0 + Math.random() * (x1 - x0); this.py[p] = L.yJ;
+          this.pvx[p] = (Math.random() * 2 - 1) * 40; this.pvy[p] = -(120 + Math.random() * 160);
+          this.pmax[p] = this.plife[p] = 0.3 + Math.random() * 0.2;
+          this.psize[p] = 5 + Math.random() * 3; this.pcol[p] = crit ? 1 : 3;
+        }
       }
     }
   }
@@ -641,6 +762,8 @@ export class Renderer {
       if (o.result) continue;
       const d = this.depth(v, o.t);
       if (d < -0.08) continue;
+      // Notes fade in over the last stretch of the highway instead of popping into view.
+      this.g.globalAlpha = d > 0.86 ? Math.max(0, (1 - d) / 0.14) : 1;
       switch (o.kind) {
         case 'tap':
           this.bar(o.critical ? 'critical' : 'tap', o.lane, o.width, d, false);
@@ -666,6 +789,7 @@ export class Renderer {
           break;
       }
     }
+    this.g.globalAlpha = 1;
   }
 
   /** A note body: 3-slice sprite across [lane, lane+width] at depth d. */
@@ -700,14 +824,32 @@ export class Renderer {
     this.g.drawImage(img, x - w / 2, y - h / 2, w, h);
   }
 
+  /**
+   * A flick's direction: a chevron on the note, and a stack of three big chevrons that keeps
+   * sliding the way to flick (up, or straight left or right), fading in and out as they go.
+   */
   private arrow(o: Obj, d: number) {
-    const L = this.L;
+    const L = this.L, g = this.g;
     const s = scaleAt(L, d);
-    const look = o.critical ? 'critical' : 'flick';
-    const img = this.arrows.get(look + ':' + (o.dir || 'up'))!;
-    const size = Math.min(1.6, 0.7 + o.width * 0.12) * s;
-    const bob = Math.sin(performance.now() / 120) * 2 * s;
-    this.stamp(img, xAt(L, o.lane + o.width / 2, s) + (o.dir === 'left' ? -4 : o.dir === 'right' ? 4 : 0) * s, yAt(L, d) - L.noteH * 1.05 * s - bob, size);
+    const dir = o.dir || 'up';
+    const cx = xAt(L, o.lane + o.width / 2, s), y = yAt(L, d);
+    const base = g.globalAlpha;
+    this.stamp(this.arrows.get('mark:' + dir)!, cx, y, s * 1.7);
+    const img = this.arrows.get((o.critical ? 'critical' : 'flick') + ':' + dir)!;
+    // Arrows shrink less with distance than the notes do, so the direction reads early.
+    const sa = Math.pow(s, 0.7);
+    const size = Math.min(1.5, 0.85 + o.width * 0.1) * sa;
+    const span = L.noteH * 3.6 * sa;
+    const phase = (this.now * 1.7) % 1;
+    const side = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    for (let k = 0; k < 3; k++) {
+      const f = (k + phase) / 3;
+      const a = Math.min(1, f / 0.22) * Math.min(1, (1 - f) / 0.3);
+      g.globalAlpha = base * a;
+      if (side === 0) this.stamp(img, cx, y - L.noteH * 1.1 * sa - f * span, size * (1 - 0.12 * f));
+      else this.stamp(img, cx + side * (L.noteH * 0.6 * sa + f * span), y - L.noteH * 1.2 * sa, size * (1 - 0.12 * f));
+    }
+    g.globalAlpha = base;
   }
 
   private node(o: Obj, d: number) {
@@ -719,19 +861,48 @@ export class Renderer {
   private drawFx(dt: number) {
     const g = this.g;
     g.globalCompositeOperation = 'lighter';
-    // Rings.
+    const L = this.L;
+    // Flares along the line: a quick bright burst that widens and fades.
+    for (let i = 0; i < this.Q; i++) {
+      if (this.qlife[i] <= 0) continue;
+      this.qlife[i] -= dt * 4.2;
+      const life = Math.max(0, this.qlife[i]);
+      const e = 1 - life;
+      const grow = 1 - e * e * e;
+      const cx = (this.qx0[i] + this.qx1[i]) / 2, hw = (this.qx1[i] - this.qx0[i]) / 2 + 14;
+      const w = hw * (1 + 0.45 * (1 - life)) * 2, h = L.noteH * (1.4 + 1.8 * grow * this.qint[i]);
+      g.globalAlpha = Math.min(1, life * 1.6) * this.qint[i];
+      g.drawImage(this.flares[this.qcol[i]], cx - w / 2, L.yJ - h / 2, w, h);
+    }
+    // Rings: they shoot out fast and slow down (ease-out), like a shockwave.
     const ringCol = ['#7ff8ff', '#ffd23a', '#ff4fb8', '#b07bff', '#5cffc4'];
     for (let i = 0; i < this.R; i++) {
       if (this.rlife[i] <= 0) continue;
-      this.rlife[i] -= dt * 3.2;
-      const life = Math.max(0, this.rlife[i]);
-      const grow = 1 - life;
+      this.rlife[i] -= dt * 3.6;
+      const life = Math.max(0, Math.min(1, this.rlife[i]));
+      const grow = 1 - life * life * life;
       g.globalAlpha = life;
       g.strokeStyle = ringCol[this.rcol[i]];
       g.lineWidth = 2 + 4 * life;
       g.beginPath();
-      g.ellipse(this.rx[i], this.ry[i], this.rw[i] * (0.8 + grow * 0.6), this.L.noteH * (0.5 + grow * 1.6), 0, 0, Math.PI * 2);
+      g.ellipse(this.rx[i], this.ry[i], this.rw[i] * (0.85 + grow * 0.3), this.L.noteH * (0.5 + grow * 1.3), 0, 0, Math.PI * 2);
       g.stroke();
+    }
+    // Streaks: the flicked arrow flies off the way it was flicked, leaving two ghosts behind.
+    for (let i = 0; i < this.S; i++) {
+      if (this.slife[i] <= 0) continue;
+      this.slife[i] -= dt * 3.6;
+      const life = Math.max(0, this.slife[i]);
+      const e = 1 - life;
+      const dist = (1 - Math.pow(1 - e, 3)) * L.noteH * 5;
+      const dir = this.sdir[i];
+      const img = this.arrows.get((this.scrit[i] ? 'critical' : 'flick') + ':' + (dir === 1 ? 'left' : dir === 2 ? 'right' : 'up'))!;
+      const dx = dir === 1 ? -1 : dir === 2 ? 1 : 0, dy = dir === 0 ? -1 : -0.15;
+      for (let k = 0; k < 3; k++) {
+        const back = k * L.noteH * 0.7 * Math.min(1, e * 3);
+        g.globalAlpha = life * (1 - k * 0.32);
+        this.stamp(img, this.sx[i] + dx * (dist - back), this.sy[i] + dy * (dist - back), this.ssize[i] * (1 + 0.25 * e));
+      }
     }
     // Sparks.
     for (let i = 0; i < this.P; i++) {
@@ -769,14 +940,55 @@ export class Renderer {
     g.fillStyle = '#ffffff';
     g.shadowColor = 'rgba(255,79,184,0.8)';
     g.shadowBlur = 8;
-    g.fillText(String(s.score).padStart(7, '0'), left, top + L.h * 0.06);
+    // The score rolls up to its value instead of jumping.
+    this.shownScore += (s.score - this.shownScore) * Math.min(1, this.dt * 14 || 1);
+    if (Math.abs(s.score - this.shownScore) < 1 || s.score < this.shownScore) this.shownScore = s.score;
+    const scoreText = String(Math.round(this.shownScore)).padStart(7, '0');
+    g.fillText(scoreText, left, top + L.h * 0.06);
     g.shadowBlur = 0;
+    // A live ALL PERFECT / FULL COMBO badge beside the score; when it's lost it drops away.
+    if (v.apIndicator) {
+      const kind = s.lifeOut ? '' : s.allPerfect ? 'AP' : s.fullCombo ? 'FC' : '';
+      if (kind !== this.badge.kind) {
+        if (this.badge.kind && (kind === '' || (this.badge.kind === 'AP' && kind === 'FC'))) { this.badge.lost = this.badge.kind; this.badge.lostAt = now; }
+        this.badge.kind = kind;
+      }
+      const bx = left + g.measureText(scoreText).width + 12, by = top + L.h * 0.017, bh = L.h * 0.05;
+      const pill = (label: string, alpha: number, dy: number) => {
+        g.globalAlpha = alpha;
+        g.font = `900 ${Math.round(bh * 0.62)}px ${FONT}`;
+        const w = g.measureText(label).width + bh * 0.8;
+        g.fillStyle = label === 'AP' ? '#ffd23a' : '#ff4fb8';
+        g.shadowColor = g.fillStyle;
+        g.shadowBlur = 10;
+        roundRect(g, bx, by + dy, w, bh, bh / 2);
+        g.fill();
+        g.shadowBlur = 0;
+        g.fillStyle = label === 'AP' ? '#2a1300' : '#ffffff';
+        g.fillText(label, bx + bh * 0.4, by + dy + bh * 0.74);
+        g.globalAlpha = 1;
+      };
+      if (this.badge.kind) pill(this.badge.kind, 1, 0);
+      const age = now - this.badge.lostAt;
+      if (age < 0.5 && this.badge.lost !== this.badge.kind) pill(this.badge.lost, 1 - age / 0.5, age * age * 120);
+    }
     const lifeW = Math.min(190, L.w * 0.22), lifeY = top + L.h * 0.085;
     g.fillStyle = 'rgba(255,255,255,0.12)';
     roundRect(g, left, lifeY, lifeW, 7, 3.5);
     g.fill();
+    // Life: a white "damage" segment trails behind a drop, then drains; the bar blinks on a hit.
+    if (s.life < this.lastLife) this.lifeHitAt = now;
+    if (s.life > this.lifeLag) this.lifeLag = s.life;
+    this.lastLife = s.life;
+    if (now - this.lifeHitAt > 0.35) this.lifeLag += (s.life - this.lifeLag) * Math.min(1, this.dt * 6);
     const lr = s.life / 1000;
-    g.fillStyle = s.lifeOut ? '#5a5a6a' : lr > 0.5 ? '#5cffc4' : lr > 0.25 ? '#ffd23a' : '#ff4f6a';
+    if (this.lifeLag > s.life + 1) {
+      g.fillStyle = 'rgba(255,255,255,0.7)';
+      roundRect(g, left, lifeY, Math.max(0, lifeW * Math.min(1, this.lifeLag / 1000)), 7, 3.5);
+      g.fill();
+    }
+    const hitK = Math.max(0, 1 - (now - this.lifeHitAt) / 0.3);
+    g.fillStyle = s.lifeOut ? '#5a5a6a' : hitK > 0 && Math.floor(hitK * 6) % 2 ? '#ffffff' : lr > 0.5 ? '#5cffc4' : lr > 0.25 ? '#ffd23a' : '#ff4f6a';
     roundRect(g, left, lifeY, Math.max(0, lifeW * Math.min(1, lr)), 7, 3.5);
     g.fill();
     g.font = `600 ${Math.round(L.h * 0.032)}px ${UI_FONT}`;
@@ -802,35 +1014,67 @@ export class Renderer {
     g.fillRect(p.x - 6, p.y - 7, 4, 14);
     g.fillRect(p.x + 2, p.y - 7, 4, 14);
 
-    // Combo, mid-highway.
+    // Combo, mid-highway: it bounces on every hit, flashes on each hundred, and a broken combo
+    // falls away instead of vanishing.
     const comboY = L.yF + (L.yJ - L.yF) * 0.42;
+    if (s.combo > this.lastCombo) {
+      this.comboAt = now;
+      if (Math.floor(s.combo / 100) > Math.floor(this.lastCombo / 100)) this.milestoneAt = now;
+    } else if (s.combo < this.lastCombo && this.lastCombo >= 10) {
+      this.broken.value = this.lastCombo; this.broken.at = now;
+    }
+    this.lastCombo = s.combo;
+    const ap = v.apIndicator && s.allPerfect;
     if (s.combo >= 2) {
-      const pop = Math.max(0, 1 - (now - this.comboAt) / 0.12);
-      const size = Math.round(L.h * 0.12 * (1 + pop * 0.12));
-      const ap = v.apIndicator && s.allPerfect;
+      const k = Math.min(1, (now - this.comboAt) / 0.16);
+      const pop = (1 - k) * (1 - k);
+      const ms = Math.max(0, 1 - (now - this.milestoneAt) / 0.7);
+      const size = Math.round(L.h * 0.12 * (1 + pop * 0.16 + ms * 0.2));
       g.font = `900 ${size}px ${FONT}`;
       g.fillStyle = ap ? '#ffe27a' : '#ffffff';
-      g.shadowColor = ap ? '#ffb21a' : 'rgba(43,217,255,0.9)';
-      g.shadowBlur = ap ? 18 : 10;
+      g.shadowColor = ap ? '#ffb21a' : ms > 0 ? '#ff4fb8' : 'rgba(43,217,255,0.9)';
+      g.shadowBlur = (ap ? 18 : 10) + ms * 24;
       g.globalAlpha = 0.92;
       g.fillText(String(s.combo), L.cx, comboY);
       g.shadowBlur = 0;
       g.font = `700 ${Math.round(L.h * 0.034)}px ${FONT}`;
       g.fillStyle = ap ? '#ffd23a' : 'rgba(180,240,255,0.85)';
-      g.fillText(ap ? 'ALL PERFECT' : 'COMBO', L.cx, comboY + L.h * 0.05);
+      g.fillText('COMBO', L.cx, comboY + L.h * 0.05);
+      g.globalAlpha = 1;
+      if (ms > 0) {
+        g.globalCompositeOperation = 'lighter';
+        g.globalAlpha = ms;
+        g.strokeStyle = ap ? '#ffd23a' : '#ff4fb8';
+        g.lineWidth = 3 * ms;
+        g.beginPath();
+        g.ellipse(L.cx, comboY - size * 0.35, size * (0.9 + (1 - ms) * 1.4), size * (0.45 + (1 - ms) * 0.6), 0, 0, Math.PI * 2);
+        g.stroke();
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'source-over';
+      }
+    }
+    const bAge = now - this.broken.at;
+    if (bAge < 0.5 && s.combo < 2) {
+      g.globalAlpha = 1 - bAge / 0.5;
+      g.font = `900 ${Math.round(L.h * 0.12 * (1 - bAge * 0.3))}px ${FONT}`;
+      g.fillStyle = '#9aa0b8';
+      g.fillText(String(this.broken.value), L.cx, comboY + bAge * bAge * 160);
       g.globalAlpha = 1;
     }
 
-    // Judgement pop, just above the line.
+    // Judgement pop, just above the line: it snaps in slightly big, settles, then lifts and fades.
+    // A MISS is grey and sinks instead.
     const age = now - this.popup.at;
     if (age < 0.5) {
-      const k = Math.min(1, age / 0.08);
-      const y = L.yJ - (L.yJ - L.yF) * 0.2 - k * 4;
-      g.globalAlpha = age > 0.35 ? (0.5 - age) / 0.15 : 1;
-      g.font = `900 ${Math.round(L.h * 0.07 * (1.25 - k * 0.25))}px ${FONT}`;
+      const k = Math.min(1, age / 0.09);
+      const settle = 1 + 0.32 * (1 - k) * (1 - k) - 0.05 * Math.sin(Math.min(1, age / 0.18) * Math.PI);
+      const out = age > 0.34 ? (age - 0.34) / 0.16 : 0;
+      const y = L.yJ - (L.yJ - L.yF) * 0.2 + (this.popup.miss ? out * 10 : -out * 8);
+      g.globalAlpha = 1 - out;
+      g.font = `900 ${Math.round(L.h * 0.07 * settle)}px ${FONT}`;
       g.fillStyle = this.popup.color;
       g.shadowColor = this.popup.color;
-      g.shadowBlur = 12;
+      g.shadowBlur = this.popup.miss ? 0 : 12 + 10 * (1 - k);
       g.fillText(this.popup.text, L.cx, y);
       g.shadowBlur = 0;
       if (this.popup.sub) {
