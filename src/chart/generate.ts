@@ -69,19 +69,19 @@ export const TIERS: Record<Difficulty, Tier> = {
   },
   hard: {
     thr: [0.12, 0.33, 0.8], minGap: 0.165, maxNps: 5.6, widths: [3, 3], holdMin: 0.45, holdShare: 0.4, holdMax: 4,
-    slide: 2, flick: 0.55, dirFlicks: 0.3, chordThr: 0.98, traces: 0.2, slideBar: 0.3, holdEndFlick: 0.25, holdEndTrace: 0, maxJump: 6,
+    slide: 2, flick: 0.55, dirFlicks: 0.3, chordThr: 0.98, traces: 0, slideBar: 0.3, holdEndFlick: 0.25, holdEndTrace: 0, maxJump: 6,
     cool: { hold: 3, flick: 2, chord: 4, trace: 24 },
     levels: [16, 22], nps: [2.5, 5.5],
   },
   expert: {
     thr: [0.08, 0.2, 0.45], minGap: 0.12, maxNps: 7.6, widths: [2, 3], holdMin: 0.4, holdShare: 0.45, holdMax: 6,
-    slide: 3, flick: 0.6, dirFlicks: 0.6, chordThr: 0.9, traces: 0.55, slideBar: 0.6, holdEndFlick: 0.3, holdEndTrace: 0.15, maxJump: 8,
+    slide: 3, flick: 0.6, dirFlicks: 0.6, chordThr: 0.9, traces: 0.55, slideBar: 0.6, holdEndFlick: 0.3, holdEndTrace: 0.1, maxJump: 8,
     cool: { hold: 2.5, flick: 1.5, chord: 2, trace: 10 },
     levels: [22, 28], nps: [3.5, 7.5],
   },
   master: {
     thr: [0.05, 0.12, 0.22], minGap: 0.092, maxNps: 9.8, widths: [2, 3], holdMin: 0.36, holdShare: 0.5, holdMax: 8,
-    slide: 3, flick: 0.7, dirFlicks: 0.75, chordThr: 0.82, traces: 0.75, slideBar: 0.6, holdEndFlick: 0.35, holdEndTrace: 0.2, maxJump: 10,
+    slide: 3, flick: 0.7, dirFlicks: 0.75, chordThr: 0.82, traces: 0.75, slideBar: 0.6, holdEndFlick: 0.35, holdEndTrace: 0.12, maxJump: 10,
     cool: { hold: 2, flick: 1, chord: 1.5, trace: 6 },
     levels: [26, 33], nps: [4.5, 9.5],
   },
@@ -152,6 +152,10 @@ interface Cell {
   beat: number;
   t: number;
   s: number;
+  /** Strength of what carries the rhythm (kick, snare, melody…); 0 for hats, bass or guitar alone. */
+  c: number;
+  /** Only hi-hats/cymbal shimmer here: never a note. */
+  hatOnly: boolean;
   pitch: number; // 0 (low) – 1 (high)
   d: number; // how long it rings (s)
   kick: boolean;
@@ -178,12 +182,17 @@ function cells(analysis: Analysis, grid: BeatGrid): Cell[] {
     const prev = byQ.get(q);
     const kick = b[0] > 0.8 && o.s > 0.6;
     const crash = b[4] > 0.9 && b[3] > 0.5 && o.s > 0.85;
+    // Hat-only: all the energy is up top (MP3s); pack songs say what carries the rhythm directly.
+    const hatOnly = o.c != null ? o.c === 0 && o.s <= 0.45 && (b[4] >= 0.9 && Math.max(b[0], b[1], b[2]) < 0.15) : b[4] >= 0.9 && Math.max(b[0], b[1], b[2]) < 0.15;
+    const c = hatOnly ? 0 : o.c ?? o.s;
     if (prev) {
       prev.s = Math.max(prev.s, o.s);
+      prev.c = Math.max(prev.c, c);
+      prev.hatOnly &&= hatOnly;
       prev.d = Math.max(prev.d, o.d || 0);
       prev.kick ||= kick;
       prev.crash ||= crash;
-    } else byQ.set(q, { q, beat: q / 4, t, s: o.s, pitch: pitchOf(o), d: o.d || 0, kick, crash });
+    } else byQ.set(q, { q, beat: q / 4, t, s: o.s, c, hatOnly, pitch: pitchOf(o), d: o.d || 0, kick, crash });
   }
   return [...byQ.values()].sort((a, b) => a.q - b.q);
 }
@@ -226,46 +235,135 @@ function pick(all: Cell[], tier: Tier): Cell[] {
   return out;
 }
 
+/**
+ * What a cell weighs when picking notes. Only what a player taps along to counts: the drums
+ * that carry the beat and the melody. Hats, bass, guitar and arps alone never make a note on
+ * any tier; harder tiers take more of the core sounds (lower thresholds), not other parts.
+ */
+function forTier(all: Cell[]): Cell[] {
+  const out: Cell[] = [];
+  for (const c of all) if (!c.hatOnly && c.c > 0) out.push({ ...c, s: c.c });
+  return out;
+}
+
+/** A bar's music, as a string: equal strings mean the bar sounds the same. */
+function barSignatures(all: Cell[]): Map<number, string> {
+  const parts = new Map<number, string[]>();
+  for (const c of all) {
+    const bar = Math.floor(c.q / 16);
+    (parts.get(bar) || parts.set(bar, []).get(bar)!).push(`${c.q % 16}:${c.s.toFixed(2)}:${c.c.toFixed(2)}:${c.pitch.toFixed(2)}`);
+  }
+  const out = new Map<number, string>();
+  for (const [bar, p] of parts) out.set(bar, p.join(' '));
+  return out;
+}
+
+/**
+ * Same music, same rhythm: a bar that sounds exactly like an earlier one gets that bar's picks,
+ * so a player who learns a pattern by ear can trust it the next time it comes round.
+ */
+function repeatBars(all: Cell[], picked: Cell[], sigs: Map<number, string>): Cell[] {
+  const first = new Map<string, Set<number>>();
+  const byBar = new Map<number, Cell[]>();
+  for (const c of all) { const bar = Math.floor(c.q / 16); (byBar.get(bar) || byBar.set(bar, []).get(bar)!).push(c); }
+  const pickedQ = new Set(picked.map((c) => c.q));
+  const out: Cell[] = [];
+  for (const bar of [...byBar.keys()].sort((a, b) => a - b)) {
+    const sig = sigs.get(bar)!;
+    const cellsHere = byBar.get(bar)!;
+    let keep = first.get(sig);
+    if (!keep) { keep = new Set(cellsHere.filter((c) => pickedQ.has(c.q)).map((c) => c.q % 16)); first.set(sig, keep); }
+    for (const c of cellsHere) if (keep.has(c.q % 16)) out.push(c);
+  }
+  return out;
+}
+
 // ---- building ------------------------------------------------------------------------------
 
 interface Hand { center: number; busyUntil: number; lastT: number }
 
 export function generate(input: GenInput, difficulty: Difficulty): ChartFile {
   const tier = TIERS[difficulty];
-  const rand = rng(hashSeed(input.song + ':' + difficulty));
   const grid = new BeatGrid(input.analysis.beats);
-  const picked = pick(cells(input.analysis, grid), tier);
+  const all = forTier(cells(input.analysis, grid));
+  const sigs = barSignatures(all);
+  const picked = repeatBars(all, pick(all, tier), sigs);
+  // Choices for a note (hold or tap, flick or not, width…) come from the music around it, not
+  // from a running random stream: the same bar played twice is charted the same way.
+  const seedBase = input.song + ':' + difficulty + ':';
+  const randFor = (c: Cell) => rng(hashSeed(seedBase + (sigs.get(Math.floor(c.q / 16)) || '') + ':' + (c.q % 16)));
+  // Pitch as a rank within the song (0 lowest … 1 highest), so the whole highway gets used.
+  const pitches = picked.map((c) => c.pitch).sort((a, b) => a - b);
+  const pitchRank = (p: number) => {
+    let lo = 0, hi = pitches.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (pitches[m] < p) lo = m + 1; else hi = m; }
+    let top = lo;
+    while (top < pitches.length && pitches[top] === p) top++;
+    return pitches.length > 1 ? ((lo + top - 1) / 2) / (pitches.length - 1) : 0.5;
+  };
   const sections = input.sections || [];
-  const sectionAt = (beat: number) => sections.find((s) => beat >= s.start && beat < s.end);
-  const sectionStarts = new Set(sections.map((s) => s.start));
+  const sectionAt = (beat: number) => sections.find((x) => beat >= x.start && beat < x.end);
+  const sectionStarts = new Set(sections.map((x) => x.start));
+  // Traces are rare: one run per section at most, and at least 16 bars apart.
+  const sectionKey = (beat: number) => sectionAt(beat)?.start ?? Math.floor(beat / 64) * 64;
+  const traceSections = new Set<number>();
+  let lastTraceRun = -99;
+  // What became of each step the first time a bar's music came round (a hold, dropped, a note),
+  // so repeats come out the same even when cooldowns from earlier bars differ.
+  type Fate = 'hold' | 'skip' | 'note' | 'chord';
+  const plans = new Map<string, { bar: number; fate: Map<number, Fate> }>();
+  const planOf = (c: Cell) => {
+    const bar = Math.floor(c.q / 16), sig = sigs.get(bar) || '';
+    let p = plans.get(sig);
+    if (!p) { p = { bar, fate: new Map() }; plans.set(sig, p); }
+    return { first: p.bar === bar, fate: p.fate, k: c.q % 16 };
+  };
+  const remember = (c: Cell, f: Fate) => { const p = planOf(c); if (p.first && !p.fate.has(p.k)) p.fate.set(p.k, f); };
   const notes: ChartNote[] = [];
   const hands: [Hand, Hand] = [
-    { center: 3.5, busyUntil: -1, lastT: -9 },
-    { center: 8.5, busyUntil: -1, lastT: -9 },
+    { center: 3, busyUntil: -1, lastT: -9 },
+    { center: 9, busyUntil: -1, lastT: -9 },
   ];
   const holdSpans: { h: number; t0: number; t1: number; lane0: number; lane1: number; width: number }[] = [];
   let prevHand = 1;
   let prevT = -9;
   let prevPitch = 0.5;
-  let lastHold = -99, lastFlick = -99, lastChord = -99, lastTrace = -99;
+  /** The last single note: where it was, what it sounded like, and how often it stayed put. */
+  let prevNote: { beat: number; center: number; sound: string; stay: number } | null = null;
+  let lastHold = -99, lastFlick = -99, lastChord = -99, lastTraceHold = -99;
   let i = 0;
 
-  const widthPick = () => tier.widths[0] + Math.floor(rand() * (tier.widths[1] - tier.widths[0] + 1));
-  const region = (h: number, w: number): [number, number] => (h === 0 ? [w / 2, 7 - w / 2 + 0.5] : [5 + w / 2 - 0.5, SUBLANES - w / 2]);
+  const half = SUBLANES / 2;
+  // Each hand owns its half of the highway (left thumb 0–6, right thumb 6–12) and reaches
+  // a little past the centre line for its highest / lowest notes, so the middle is used, not lived in.
+  const REACH = 1.5;
+  const region = (h: number, w: number): [number, number] => (h === 0 ? [w / 2, Math.max(w / 2, half + REACH - w / 2)] : [Math.min(SUBLANES - w / 2, half - REACH + w / 2), SUBLANES - w / 2]);
   const laneFor = (center: number, w: number) => clamp(Math.round(center - w / 2), 0, SUBLANES - w);
+  /** Where in a hand's half a pitch sits: low notes to the left, high to the right. */
+  const pitchSpot = (h: number, w: number, pitch: number) => { const [lo, hi] = region(h, w); return lo + (hi - lo) * pitchRank(pitch); };
+  const soundOf = (c: Cell) => `${c.c.toFixed(2)}:${c.s.toFixed(2)}:${c.pitch.toFixed(2)}`;
 
   // Where a hold of the other hand is at time t, to keep this hand's note off it.
-  const busyBy = (h: number, t: number) => holdSpans.find((s) => s.h !== h && t >= s.t0 - 0.05 && t <= s.t1 + 0.05);
+  const busyBy = (h: number, t: number) => holdSpans.find((x) => x.h !== h && t >= x.t0 - 0.05 && t <= x.t1 + 0.05);
 
-  const place = (h: number, c: Cell, w: number): number => {
+  const place = (h: number, c: Cell, w: number, r: () => number): number => {
     const hand = hands[h];
     const [lo, hi] = region(h, w);
     // Follow the melody within the hand's half, moving at most maxJump at a time.
-    const pitchCenter = lo + (hi - lo) * (h === 0 ? clamp(c.pitch * 2, 0, 1) : clamp(c.pitch * 2 - 1, 0, 1));
-    let center = hand.center + clamp(pitchCenter - hand.center, -tier.maxJump, tier.maxJump);
-    // Repeated melody notes walk a little so the hand doesn't sit still forever.
-    if (Math.abs(c.pitch - prevPitch) < 0.02 && rand() < 0.5) center += rand() < 0.5 ? -1 : 1;
+    let center = hand.center + clamp(pitchSpot(h, w, c.pitch) - hand.center, -tier.maxJump, tier.maxJump);
     center = clamp(center, lo, hi);
+    // Not on the previous note's spot a beat later, unless it's the same sound again (and then
+    // only twice in a row): moving is what makes a pattern.
+    if (prevNote && c.beat - prevNote.beat <= 1 + 1e-6 && Math.abs(center - prevNote.center) < 1.5) {
+      const same = prevNote.sound === soundOf(c) && prevNote.stay < 1;
+      if (!same) {
+        const step = 2 + Math.floor(r() * 2);
+        const away = center >= prevNote.center ? 1 : -1;
+        let moved = clamp(center + away * step, lo, hi);
+        if (Math.abs(moved - prevNote.center) < 1.5) moved = clamp(prevNote.center - away * step, lo, hi);
+        center = moved;
+      }
+    }
     let lane = laneFor(center, w);
     const other = busyBy(h, c.t);
     if (other) {
@@ -277,54 +375,67 @@ export function generate(input: GenInput, difficulty: Difficulty): ChartFile {
     hand.center = lane + w / 2;
     return lane;
   };
+  const placed = (c: Cell, lane: number, w: number) => {
+    const center = lane + w / 2;
+    const stay = prevNote && Math.abs(center - prevNote.center) < 1.5 && c.beat - prevNote.beat <= 1 + 1e-6 ? prevNote.stay + 1 : 0;
+    prevNote = { beat: c.beat, center, sound: soundOf(c), stay };
+  };
 
   while (i < picked.length) {
     const c = picked[i];
+    const r = randFor(c);
+    const widthPick = () => tier.widths[0] + Math.floor(r() * (tier.widths[1] - tier.widths[0] + 1));
     const next = picked[i + 1];
     const gapAfter = next ? next.t - c.t : 9;
     const beatsAfter = next ? next.beat - c.beat : 8;
     const sec = sectionAt(c.beat);
     const sectionStart = sectionStarts.has(c.beat) && c.beat > 0;
     const chorusStart = sectionStart && sec?.kind === 'chorus';
+    const plan = planOf(c);
+    const was = plan.first ? undefined : plan.fate.get(plan.k);
+    if (was === 'skip') { i++; continue; }
 
     // Which hand.
     const freeHands = [0, 1].filter((h) => hands[h].busyUntil < c.t - 0.01);
-    if (!freeHands.length) { i++; continue; }
+    if (!freeHands.length) { remember(c, 'skip'); i++; continue; }
     // While one hand holds, the other can't take everything: thin its notes out.
-    if (freeHands.length === 1 && c.t - hands[freeHands[0]].lastT < tier.minGap * 1.6 && c.q % 4 !== 0) { i++; continue; }
+    if (was === undefined && freeHands.length === 1 && c.t - hands[freeHands[0]].lastT < tier.minGap * 1.6 && c.q % 4 !== 0) { remember(c, 'skip'); i++; continue; }
     let h: number;
     if (freeHands.length === 1) h = freeHands[0];
     else if (c.t - prevT < 0.3) h = 1 - prevHand;
-    else h = c.pitch < prevPitch - 0.05 ? 0 : c.pitch > prevPitch + 0.05 ? 1 : (c.pitch < 0.5 ? 0 : 1);
+    // Slower notes follow the tune's direction; when it holds still, the hands take turns.
+    else h = c.pitch < prevPitch - 0.05 ? 0 : c.pitch > prevPitch + 0.05 ? 1 : 1 - prevHand;
 
     // Chords: strong accents, section starts. Both hands, mirrored.
     // Expert/Master also slide on bar starts every so often, sustained sound or not.
-    const slideBar = tier.slideBar > 0 && c.q % 16 === 0 && c.beat - lastHold >= (tier.slide >= 3 ? 6 : 8) && freeHands.length === 2 && rand() < tier.slideBar;
-    const chord = !slideBar && freeHands.length === 2 && c.beat - lastChord >= tier.cool.chord && (
+    const slideBar = tier.slideBar > 0 && c.q % 16 === 0 && c.beat - lastHold >= (tier.slide >= 3 ? 6 : 8) && freeHands.length === 2 && r() < tier.slideBar;
+    const chord = !slideBar && freeHands.length === 2 && (was !== undefined ? was === 'chord' : c.beat - lastChord >= tier.cool.chord && (
       (c.s >= tier.chordThr && (c.q % 16 === 0 || c.crash || (tier.cool.chord <= 2 && c.q % 8 === 0))) ||
       (sectionStart && tier.chordThr < 2)
-    ) && c.t - prevT > tier.minGap * 1.5 && gapAfter > tier.minGap * 1.5;
+    ) && c.t - prevT > tier.minGap * 1.5 && gapAfter > tier.minGap * 1.5);
 
-    // Traces: quiet fast runs on Master (and some on Expert/Hard), as a sweep.
-    // A run: notes an 8th or closer, not too loud (accents stay taps), up to 8 long.
+    // Traces: a quiet fast run swept by one finger, Expert/Master only, one run per section.
+    // A run: notes an 8th or closer, not too loud (accents stay taps), 4 to 8 long.
     const quiet = difficulty === 'master' ? 0.85 : 0.75;
-    if (tier.traces > 0 && !chord && c.s < quiet && next && beatsAfter <= 0.5 && c.beat - lastTrace >= tier.cool.trace) {
+    if (tier.traces > 0 && !chord && c.s < quiet && next && beatsAfter <= 0.5 && !traceSections.has(sectionKey(c.beat)) && c.beat - lastTraceRun >= 64) {
       let j = i;
       while (j + 1 < picked.length && picked[j + 1].beat - picked[j].beat <= 0.5 && picked[j + 1].s < quiet && j - i < 7) j++;
-      if (j - i >= 3 && rand() < tier.traces) {
-        lastTrace = picked[j].beat;
+      if (j - i >= 3 && r() < tier.traces) {
+        traceSections.add(sectionKey(c.beat));
+        lastTraceRun = c.beat;
         const w = 2;
-        const dir = rand() < 0.5 ? 1 : -1;
+        const dir = r() < 0.5 ? 1 : -1;
         const [lo, hi] = region(h, w);
         let center = clamp(hands[h].center, lo, hi);
         for (let k = i; k <= j; k++) {
+          remember(picked[k], 'note');
           const lane = laneFor(center, w);
           const lastOfRun = k === j;
           const after = picked[k + 1] ? picked[k + 1].t - picked[k].t : 9;
-          if (lastOfRun && after > 0.3 && rand() < 0.6) notes.push({ type: 'flick', beat: picked[k].beat, lane, width: 3 > SUBLANES - lane ? w : Math.min(3, SUBLANES - lane), dir: dir > 0 ? 'right' : 'left' });
+          if (lastOfRun && after > 0.3 && r() < 0.6) notes.push({ type: 'flick', beat: picked[k].beat, lane, width: 3 > SUBLANES - lane ? w : Math.min(3, SUBLANES - lane), dir: dir > 0 ? 'right' : 'left' });
           else notes.push({ type: 'trace', beat: picked[k].beat, lane, width: w });
+          placed(picked[k], lane, w);
           center = clamp(center + dir * 1, lo, hi);
-          if (center <= lo || center >= hi) center = clamp(center, lo, hi);
         }
         hands[h].center = center;
         hands[h].lastT = picked[j].t;
@@ -335,50 +446,55 @@ export function generate(input: GenInput, difficulty: Difficulty): ChartFile {
     }
 
     const w = c.crash && difficulty === 'easy' ? 6 : widthPick();
-    const critical = chorusStart || (!next) || (c.crash && c.s > 0.97 && rand() < (difficulty === 'easy' ? 0.2 : 0.35));
+    const critical = chorusStart || (!next) || (c.crash && c.s > 0.97 && r() < (difficulty === 'easy' ? 0.2 : 0.35));
 
     // A hold, on a sound that rings.
     const ringBeats = c.d / Math.max(0.2, grid.time(c.beat + 1) - grid.time(c.beat));
-    const canHold = !chord && c.beat - lastHold >= tier.cool.hold && (slideBar || (c.d >= tier.holdMin && rand() < tier.holdShare &&
-      (tier.slide >= 2 ? freeHands.length === 2 : beatsAfter >= 1)));
+    const holdRoom = tier.slide >= 2 ? freeHands.length === 2 : beatsAfter >= 1;
+    const canHold = !chord && (was !== undefined ? was === 'hold' && (slideBar || holdRoom) :
+      c.beat - lastHold >= tier.cool.hold && (slideBar || (c.d >= tier.holdMin && r() < tier.holdShare && holdRoom)));
     if (canHold) {
-      let lenBeats = clamp(r4(Math.min(slideBar && ringBeats < 2 ? 2 + Math.floor(rand() * 2) : ringBeats, tier.holdMax)), 0.5, tier.holdMax);
+      let lenBeats = clamp(r4(Math.min(slideBar && ringBeats < 2 ? 2 + Math.floor(r() * 2) : ringBeats, tier.holdMax)), 0.5, tier.holdMax);
       // Easy and Normal: nothing else during a hold, so it may not run into the next note.
       if (tier.slide <= 1) lenBeats = Math.min(lenBeats, Math.max(0.5, r4(beatsAfter - 0.75)));
       const endBeat = c.beat + lenBeats;
       const endT = grid.time(endBeat);
-      const lane0 = place(h, c, w);
+      const lane0 = place(h, c, w, r);
+      placed(c, lane0, w);
       const wps: Waypoint[] = [{ beat: c.beat, lane: lane0, width: w }];
       // The next note this hand might play after the hold: the ribbon leads toward it.
       const after = picked.find((x) => x.beat > endBeat + 0.2);
       const [lo, hi] = region(h, w);
       let targetCenter = lane0 + w / 2;
       if (tier.slide >= 1) {
-        const want = after ? lo + (hi - lo) * (h === 0 ? clamp(after.pitch * 2, 0, 1) : clamp(after.pitch * 2 - 1, 0, 1)) : (lo + hi) / 2;
+        const want = after ? pitchSpot(h, w, after.pitch) : (lo + hi) / 2;
         const reach = tier.slide === 1 ? 2 : tier.slide === 2 ? 4 : 6;
         targetCenter = clamp(lane0 + w / 2 + clamp(want - (lane0 + w / 2), -reach, reach), lo, hi);
-        if (Math.abs(targetCenter - (lane0 + w / 2)) < 1 && tier.slide >= 2 && lenBeats >= 1) targetCenter = clamp(targetCenter + (rand() < 0.5 ? -2 : 2), lo, hi);
+        if (Math.abs(targetCenter - (lane0 + w / 2)) < 1 && tier.slide >= 2 && lenBeats >= 1) targetCenter = clamp(targetCenter + (r() < 0.5 ? -2 : 2), lo, hi);
       }
       if (tier.slide >= 3 && lenBeats >= 1.5) {
         // Expert/Master: bend through a middle waypoint, and change width along the way.
         const midBeat = r4(c.beat + lenBeats / 2);
-        const swing = (rand() < 0.5 ? -1 : 1) * (1 + Math.floor(rand() * 3));
-        const midW = clamp(w + (rand() < 0.5 ? 1 : -1), 2, 4);
+        const swing = (r() < 0.5 ? -1 : 1) * (1 + Math.floor(r() * 3));
+        const midW = clamp(w + (r() < 0.5 ? 1 : -1), 2, 4);
         const midCenter = clamp((lane0 + w / 2 + targetCenter) / 2 + swing, lo, hi);
         wps[0].ease = 'inOut';
         wps.push({ beat: midBeat, lane: laneFor(midCenter, midW), width: midW, ease: 'inOut', tick: true });
-      } else if (tier.slide >= 2) wps[0].ease = rand() < 0.5 ? 'out' : 'inOut';
-      const endW = tier.slide >= 3 ? clamp(w + (rand() < 0.4 ? -1 : 0), 2, 4) : w;
+      } else if (tier.slide >= 2) wps[0].ease = r() < 0.5 ? 'out' : 'inOut';
+      const endW = tier.slide >= 3 ? clamp(w + (r() < 0.4 ? -1 : 0), 2, 4) : w;
       wps.push({ beat: endBeat, lane: laneFor(targetCenter, endW), width: endW });
       const hold: HoldNote = { type: 'hold', waypoints: wps };
       if (critical) hold.critical = true;
       const freeAfter = !after || after.t - endT > 0.25;
-      if (freeAfter && rand() < tier.holdEndFlick) {
+      // Trace-style ends and starts count as traces too: at most one per 16 bars.
+      const traceHoldOk = endBeat - lastTraceHold >= 64;
+      if (freeAfter && r() < tier.holdEndFlick) {
         hold.end = 'flick';
-        hold.endDir = rand() < tier.dirFlicks ? (wps[wps.length - 1].lane > wps[0].lane ? 'right' : wps[wps.length - 1].lane < wps[0].lane ? 'left' : 'up') : 'up';
-      } else if (rand() < tier.holdEndTrace) hold.end = 'trace';
-      if (difficulty === 'master' && rand() < 0.1 && c.s < 0.6) hold.start = 'trace';
+        hold.endDir = r() < tier.dirFlicks ? (wps[wps.length - 1].lane > wps[0].lane ? 'right' : wps[wps.length - 1].lane < wps[0].lane ? 'left' : 'up') : 'up';
+      } else if (traceHoldOk && r() < tier.holdEndTrace) { hold.end = 'trace'; lastTraceHold = endBeat; }
+      if (difficulty === 'master' && c.beat - lastTraceHold >= 64 && r() < 0.05 && c.s < 0.6) { hold.start = 'trace'; lastTraceHold = c.beat; }
       notes.push(hold);
+      remember(c, 'hold');
       lastHold = c.beat;
       if (hold.end === 'flick') lastFlick = endBeat;
       const last = wps[wps.length - 1];
@@ -388,7 +504,7 @@ export function generate(input: GenInput, difficulty: Difficulty): ChartFile {
       hands[h].lastT = endT;
       prevHand = h; prevT = c.t; prevPitch = c.pitch;
       // Easy/Normal: drop whatever the hold covers.
-      if (tier.slide <= 1) { while (i + 1 < picked.length && picked[i + 1].t <= endT + 0.2) i++; }
+      if (tier.slide <= 1) { while (i + 1 < picked.length && picked[i + 1].t <= endT + 0.2) { i++; remember(picked[i], 'skip'); } }
       i++;
       continue;
     }
@@ -396,16 +512,18 @@ export function generate(input: GenInput, difficulty: Difficulty): ChartFile {
     // Flicks: at the end of a phrase (a gap after), or a section's last note.
     const crossesPhrase = !!next && Math.floor(next.beat / 8) > Math.floor(c.beat / 8);
     const phraseEnd = beatsAfter >= 1.5 || (crossesPhrase && beatsAfter >= 0.75);
-    const backbeat = tier.cool.flick <= 1.5 && (c.q % 16 === 12 || (difficulty === 'master' && c.q % 8 === 4)) && beatsAfter >= 0.5 && rand() < 0.35;
-    const flick = c.beat - lastFlick >= tier.cool.flick && ((phraseEnd && rand() < tier.flick) || backbeat);
+    const backbeat = tier.cool.flick <= 1.5 && (c.q % 16 === 12 || (difficulty === 'master' && c.q % 8 === 4)) && beatsAfter >= 0.5 && r() < 0.35;
+    const flick = c.beat - lastFlick >= tier.cool.flick && ((phraseEnd && r() < tier.flick) || backbeat);
     if (flick) lastFlick = c.beat;
     if (chord) lastChord = c.beat;
-    const flickDir = (hand: number): FlickDir => (rand() < tier.dirFlicks ? (hand === 0 ? 'left' : 'right') : 'up');
+    const flickDir = (hand: number): FlickDir => (r() < tier.dirFlicks ? (hand === 0 ? 'left' : 'right') : 'up');
 
+    remember(c, chord ? 'chord' : 'note');
     if (chord) {
+      // Both thumbs, mirrored well out to the sides (never a pile in the middle).
       const w2 = difficulty === 'easy' ? 4 : Math.min(w, 3);
-      const gap = difficulty === 'easy' ? 0 : 1 + Math.floor(rand() * 2);
-      const left = clamp(6 - gap - w2, 0, SUBLANES - w2), right = clamp(6 + gap, 0, SUBLANES - w2);
+      const spread = 2.5 + Math.floor(r() * 3);
+      const left = clamp(Math.round(half - spread - w2 / 2), 0, half - w2), right = SUBLANES - left - w2;
       for (const [hh, lane] of [[0, left], [1, right]] as const) {
         const base = { beat: c.beat, lane, width: w2, ...(critical ? { critical: true } : {}) };
         if (flick) notes.push({ type: 'flick', ...base, dir: flickDir(hh) });
@@ -413,12 +531,14 @@ export function generate(input: GenInput, difficulty: Difficulty): ChartFile {
         hands[hh].center = lane + w2 / 2;
         hands[hh].lastT = c.t;
       }
+      prevNote = null;
       prevT = c.t; prevPitch = c.pitch;
       i++;
       continue;
     }
 
-    const lane = place(h, c, w);
+    const lane = place(h, c, w, r);
+    placed(c, lane, w);
     const base = { beat: c.beat, lane, width: w, ...(critical ? { critical: true } : {}) };
     if (flick) notes.push({ type: 'flick', ...base, dir: flickDir(h) });
     else notes.push({ type: 'tap', ...base });

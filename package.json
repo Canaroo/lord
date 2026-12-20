@@ -1,6 +1,6 @@
 {
   "name": "beat-frets",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "description": "Beat Frets: a mobile, landscape rhythm game with free-width lanes, holds, flicks and traces.",
@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsc --noEmit && node --test --experimental-strip-types --disable-warning=ExperimentalWarning tests/unit/*.test.ts",
     "build-charts": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/build-charts.ts",
+    "chart-report": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/chart-report.ts",
     "e2e": "vite build && node tests/e2e/run.js",
     "song-stats": "node --experimental-strip-types --disable-warning=ExperimentalWarning .claude/skills/add-song/scripts/song-stats.ts"
   },

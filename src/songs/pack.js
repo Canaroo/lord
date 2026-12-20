@@ -1156,6 +1156,8 @@ export const SongPack = (function () {
   ];
 
   // Instrument fingerprints for charting: [strength, 5-band spectrum (low → high)].
+  // Sounds a player can tap along to; hats, bass, guitar and arps only ever support them.
+  const CORE = new Set(['kick', 'snare', 'lead', 'tom', 'crash', 'conga', 'clave']);
   const CHART = {
     kick: [1.0, [1, 0.5, 0, 0, 0]],
     snare: [0.85, [0, 0.1, 1, 0.35, 0.15]],
@@ -1285,8 +1287,10 @@ export const SongPack = (function () {
       if (e.inst === 'lead') { strength = 0.65; bands = leadBands(range, e.midi); }
       else [strength, bands] = CHART[e.inst];
       const key = e.t.toFixed(4);
-      const g = groups.get(key) || { t: +key, s: 0, b: [0, 0, 0, 0, 0], d: 0 };
+      const g = groups.get(key) || { t: +key, s: 0, c: 0, b: [0, 0, 0, 0, 0], d: 0 };
       g.s = Math.max(g.s, strength * e.vel);
+      // Core strength: only what a player taps along to (drums that carry the beat, the melody).
+      if (CORE.has(e.inst)) g.c = Math.max(g.c, strength * e.vel);
       // How long it rings: exact for melody and bass notes, short for drums.
       if (e.inst === 'lead' || e.inst === 'bass' || (e.inst === 'gtr' && e.open)) g.d = Math.max(g.d, e.dur);
       // Weight by strength so quiet hats don't drag every note right; the melody
@@ -1297,7 +1301,7 @@ export const SongPack = (function () {
     }
     const onsets = [...groups.values()].sort((a, b) => a.t - b.t).map((g) => {
       const m = Math.max(...g.b) || 1;
-      return { t: g.t, s: +Math.min(1, g.s).toFixed(3), b: g.b.map((x) => +(x / m).toFixed(2)), d: +g.d.toFixed(3) };
+      return { t: g.t, s: +Math.min(1, g.s).toFixed(3), c: +Math.min(1, g.c).toFixed(3), b: g.b.map((x) => +(x / m).toFixed(2)), d: +g.d.toFixed(3) };
     });
     return { version: 'pack-1', duration: +built.duration.toFixed(3), bpm: built.song.bpm, beats: built.beats, onsets };
   }

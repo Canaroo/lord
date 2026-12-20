@@ -1,7 +1,7 @@
 # Verification checklist
 
 What's checked automatically, how, and what still needs a real phone. Run the automatic parts
-with `npm test` (seconds) and `npm run e2e` (about 5 minutes; `E2E_ONLY=<section>` for one).
+with `npm test` (seconds) and `npm run e2e` (about 6 minutes; `E2E_ONLY=<section>` for one).
 
 ## Automatic
 
@@ -13,6 +13,8 @@ with `npm test` (seconds) and `npm run e2e` (about 5 minutes; `E2E_ONLY=<section
 | Flick direction, swipe-on-tap, slide-into-flick | `judge.test.ts`, `engine.test.ts` | The flick detector fires once per stroke and re-arms; diagonal left/right take a swipe within 55° of the arrow that leans their way (straight up is the wrong way). |
 | Traces | `judge.test.ts`; e2e **play** | Any touch is PERFECT, awarded on the beat. |
 | Life-out: no dead end | `judge.test.ts`; e2e **flow** | The score freezes, the song plays on, the RETRY chip restarts with full life. |
+| Charts follow the player-feedback rules R1–R6 ([FEEDBACK.md](FEEDBACK.md)) | `quality.test.ts`; `npm run chart-report` | Every pack chart: notes on kick/snare/melody, never hats alone; repeated music gets the same rhythm; sides used, not the middle; no stacking; traces rare; flicks only up or diagonal. Bad charts are shown to be caught. |
+| Imported songs | e2e **import** | A pack song rendered to WAV goes through the real file import; its beats must match the song's (100%), notes land on its sounds, and all five charts pass the rules. |
 | Life scales with song length | `judge.test.ts` | PERFECT heals 2, GREAT 1, up to full; misses spread evenly: a 300-note chart survives about 20, an 1,800-note chart about 55. |
 | Charts match the music | one-off browser check (2.2.0) | Four pack songs rendered and their onsets measured: every note's sound starts 5–8 ms after its chart time (instrument attack), so the charts sit on the beat. |
 | **Drift at different speeds and offsets** | e2e **sync** | Note Lab at speed 3.0 / offset 0 and speed 11.5 / offset +80 ms, played by the bot. The mean hit error must stay within 15 ms from the first third of the song to the last, and the song clock within 25 ms of the audio clock (measured ~0 ms). |

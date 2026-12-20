@@ -19,7 +19,7 @@ The highway has 12 narrow lanes; notes cover a few of them, and a thumb near a n
 | **Tap** | a cyan bar | Touch it as it reaches the line. |
 | **Critical** | a gold bar | The same, worth 1.5× with a little more leeway. |
 | **Hold** | a purple bar with a ribbon behind it | Touch and keep your thumb on the ribbon, following it when it slides. Ticks along it score while you're on. Letting go early only loses the rest. |
-| **Flick** | a pink bar with an arrow gliding off it: straight up, diagonally up-left or diagonally up-right | Touch and swipe the way the arrow points: up takes any direction; a diagonal wants a swipe leaning that way (straight up won't do). Some holds end in a flick. |
+| **Flick** | a hot magenta bar with a white outline and an arrow gliding off it: straight up, diagonally up-left or diagonally up-right | Touch and swipe the way the arrow points: up takes any direction; a diagonal wants a swipe leaning that way (straight up won't do). Some holds end in a flick. |
 | **Trace** | a thin green bar with a diamond | Just have a thumb there as it passes. No tap needed. |
 
 Notes on the same beat are joined by a bar: hit them together with both thumbs.
@@ -41,9 +41,12 @@ the results show the totals and suggest an offset if you lean one way.
 ## Difficulties
 
 Every song has **Easy, Normal, Hard, Expert** and **Master**, with a level number on each (about
-5–9 for Easy up to 26–33 for Master). Easy is wide notes on the strong beats. Hard brings chords,
-sliding holds and flicks; Expert and Master add trace sweeps, directional flicks, holds that end in
-flicks, fast runs across the whole highway and gold criticals on the big moments. Choruses light
+5–9 for Easy up to 26–33 for Master). Notes follow what you can hear and tap along to: the kick,
+snare and melody (never the hi-hats or background parts), and music that repeats is charted the
+same way each time. Your thumbs share the work across both sides of the highway. Easy is wide notes
+on the strong beats. Hard brings chords, sliding holds and flicks; Expert and Master add rare trace
+sweeps, directional flicks, holds that end in flicks, fast runs across the whole highway and gold
+criticals on the big moments. Choruses light
 up in **fever**: the road glows gold, but the notes never change colour.
 
 New here? **Note Lab** (first in the list) shows every note type in 45 seconds.
@@ -129,20 +132,22 @@ src/state/      settings and records (localStorage), imported songs (IndexedDB)
 src/online/     world leaderboards (Firebase; config in firebase-config.ts, rules in firestore.rules)
 src/ui/         screens: title, song select, options, pause, results, calibration
 src/pwa/        service worker template (vite.config.ts fills in the file list and version)
-tools/          build-charts.ts: pack charts → public/charts/
-docs/           CHART-FORMAT.md, VERIFICATION.md, REBUILD-AUDIT.md
+tools/          build-charts.ts: pack charts → public/charts/; chart-report.ts: chart rules report
+docs/           FEEDBACK.md (player feedback → rules), CHART-FORMAT.md, VERIFICATION.md, REBUILD-AUDIT.md
 ```
 
 ```bash
 npm install
 npm run dev            # http://localhost:5173 (open on a phone on the same Wi-Fi with --host)
 npm test               # type check + unit tests (seconds)
-npm run e2e            # browser tests with real multi-touch (about 5 min); E2E_ONLY=play|sync|layout|flow|offline
+npm run e2e            # browser tests with real multi-touch (about 6 min); E2E_ONLY=play|sync|layout|flow|offline|import
 npm run build          # production build in dist/
 npm run build-charts   # regenerate public/charts/ after changing a song or the generator
 npm run song-stats     # levels and technique mix for every chart
+npm run chart-report   # every chart against the player-feedback rules (docs/FEEDBACK.md)
 ```
 
+Player feedback is logged, sorted and turned into checked rules in [docs/FEEDBACK.md](docs/FEEDBACK.md).
 The chart format is documented in [docs/CHART-FORMAT.md](docs/CHART-FORMAT.md); what's tested and
 what to check on a real phone is in [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
@@ -151,6 +156,11 @@ Pushes to the default branch deploy to GitHub Pages through `.github/workflows/p
 
 ## Versions
 
+- **2.3.0**: player feedback, round 2 (see [docs/FEEDBACK.md](docs/FEEDBACK.md)): notes follow the
+  kick, snare and melody only, repeated music gets the same rhythm, both thumbs share the work
+  across the sides instead of the middle, no more stacking on one spot, traces rare (Expert and
+  Master, at most one run per section, 16+ bars apart), flicks hot magenta with a white outline,
+  and automatic chart checks on every song and on imported music.
 - **2.2.0**: player feedback: thicker notes (sized to the lanes, closer to the reference game),
   flick arrows that point clearly straight up, diagonally up-left or diagonally up-right, notes
   drawn one display frame ahead so they meet the line exactly when the beat is heard, and life
