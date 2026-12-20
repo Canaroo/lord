@@ -10,18 +10,22 @@
  *   flick    touch and swipe; dir 'up' accepts any direction, 'left'/'right' need that way
  *   trace    no fresh tap needed: any finger on it as it crosses the line
  *   hold     a ribbon through `waypoints` (time, position, width and easing per point);
- *            its start is a tap (or a trace with start: 'trace'), its end a release,
- *            a trace or a flick
+ *            its start is a tap (or a trace with start: 'trace'); its end is
+ *              'release'  let go whenever (the default): only staying on to the end counts
+ *              'timed'    let go ON the end: the release is judged like a tap (a looser window),
+ *                         early or late costs; drawn with a solid outlined cap
+ *              'trace'    a trace at the end
+ *              'flick'    flick off the end
  * Any note can be `critical` (gold): worth more, with a wider PERFECT window for taps.
  */
 
 export const FORMAT = 'beatfrets-chart/1';
 export const SUBLANES = 12;
 
-export type Difficulty = 'easy' | 'normal' | 'hard' | 'expert' | 'master';
-export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard', 'expert', 'master'];
+export type Difficulty = 'easy' | 'normal' | 'hard' | 'expert' | 'master' | 'overdrive';
+export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard', 'expert', 'master', 'overdrive'];
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
-  easy: 'EASY', normal: 'NORMAL', hard: 'HARD', expert: 'EXPERT', master: 'MASTER',
+  easy: 'EASY', normal: 'NORMAL', hard: 'HARD', expert: 'EXPERT', master: 'MASTER', overdrive: 'OVERDRIVE',
 };
 
 export type FlickDir = 'up' | 'left' | 'right';
@@ -53,7 +57,7 @@ export interface HoldNote {
   critical?: boolean;
   start?: 'tap' | 'trace';
   waypoints: Waypoint[];
-  end?: 'release' | 'trace' | 'flick';
+  end?: 'release' | 'timed' | 'trace' | 'flick';
   endDir?: FlickDir;
 }
 
@@ -82,5 +86,7 @@ export interface ChartFile {
 /** A pack of charts for one song, as shipped in public/charts/<song>.json. */
 export interface SongCharts {
   song: string;
+  /** Imported songs: the generator version that wrote them (older ones are charted again). */
+  gen?: number;
   charts: Partial<Record<Difficulty, ChartFile>>;
 }

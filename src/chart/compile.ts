@@ -18,8 +18,8 @@ export interface Obj {
   critical: boolean;
   /** Flicks and flick-ended holds. */
   dir?: FlickDir;
-  /** holdStart: started by a trace instead of a tap. holdEnd: 'release' | 'trace' | 'flick'. */
-  style?: 'tap' | 'trace' | 'release' | 'flick';
+  /** holdStart: started by a trace instead of a tap. holdEnd: 'release' | 'timed' | 'trace' | 'flick'. */
+  style?: 'tap' | 'trace' | 'release' | 'timed' | 'flick';
   hold?: Hold;
   /** Score weight: 1 a note, 1.5 critical, 0.1 a hold tick. */
   weight: number;
@@ -50,6 +50,8 @@ export interface Hold {
   coveredAt: number;
   /** Covered right now (for drawing). */
   live: boolean;
+  /** Covered by a finger on the last update (timed releases watch for it to end). */
+  covered: boolean;
 }
 
 export interface Chord { t: number; left: number; right: number; members: Obj[] }
@@ -222,9 +224,9 @@ function compileHold(n: HoldNote, index: number, tempo: TempoMap, nextId: () => 
   start.style = n.start === 'trace' ? 'trace' : 'tap';
   const endStyle = n.end || 'release';
   const end = makeObj(nextId(), 'holdEnd', last.t, last.beat, last.lane, last.width, crit, w(crit));
-  end.style = endStyle === 'flick' ? 'flick' : endStyle === 'trace' ? 'trace' : 'release';
+  end.style = endStyle === 'flick' || endStyle === 'trace' || endStyle === 'timed' ? endStyle : 'release';
   if (endStyle === 'flick') end.dir = n.endDir || 'up';
-  const hold: Hold = { id: index, critical: crit, pts, t0: first.t, t1: last.t, start, end, ticks: [], pointer: -1, coveredAt: -Infinity, live: false };
+  const hold: Hold = { id: index, critical: crit, pts, t0: first.t, t1: last.t, start, end, ticks: [], pointer: -1, coveredAt: -Infinity, live: false, covered: false };
   start.hold = hold;
   end.hold = hold;
 
@@ -249,7 +251,7 @@ function compileHold(n: HoldNote, index: number, tempo: TempoMap, nextId: () => 
 /** Reset every play-time field, for a retry. */
 export function resetCompiled(c: Compiled): void {
   for (const o of c.objs) { o.result = null; o.delta = 0; o.wrongDir = false; }
-  for (const h of c.holds) { h.pointer = -1; h.coveredAt = -Infinity; h.live = false; }
+  for (const h of c.holds) { h.pointer = -1; h.coveredAt = -Infinity; h.live = false; h.covered = false; }
 }
 
 export const clampLane = (lane: number, width: number) => Math.max(0, Math.min(SUBLANES - width, lane));

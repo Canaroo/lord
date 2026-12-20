@@ -1,5 +1,5 @@
 /**
- * Song-pack report: each song's five charts (Easy → Master) as the game builds them: level, notes,
+ * Song-pack report: each song's six charts (Easy → Overdrive) as the game builds them: level, notes,
  * notes a second, and the technique mix, plus the checks npm test makes.
  *
  *   npm run song-stats                 # every song

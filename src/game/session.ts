@@ -198,7 +198,7 @@ export class Session {
   up(tr: Track, ts: number, cancelled: boolean): void {
     this.fingers.delete(tr.id);
     if (!this.running) return;
-    this.judge.release(this.finger(tr), cancelled);
+    this.judge.release(this.finger(tr), cancelled, this.clock.songTime(ts));
     if (cancelled) { tr.ghostUntil = ts + GHOST_MS; this.ghosts.set(tr.id, tr); }
   }
 

@@ -2,7 +2,7 @@
 
 A rhythm game for phones, played sideways with your thumbs. Notes slide down a glowing synthwave
 highway onto the line: tap them, hold and follow sliding ribbons, flick, and sweep through traces.
-27 original songs are synthesised right on the phone, each with five difficulties, and you can
+27 original songs are synthesised right on the phone, each with six difficulties, and you can
 import any MP3 for the game to chart for you. Installs to the home screen and plays offline.
 
 **Play it:** https://canaroo.github.io/lord/ (open it on a phone, turn it sideways, then *Add to
@@ -40,13 +40,18 @@ the results show the totals and suggest an offset if you lean one way.
 
 ## Difficulties
 
-Every song has **Easy, Normal, Hard, Expert** and **Master**, with a level number on each (about
-5–9 for Easy up to 26–33 for Master). Notes follow what you can hear and tap along to: the kick,
-snare and melody (never the hi-hats or background parts), and music that repeats is charted the
-same way each time. Your thumbs share the work across both sides of the highway. Easy is wide notes
-on the strong beats. Hard brings chords, sliding holds and flicks; Expert and Master add rare trace
-sweeps, directional flicks, holds that end in flicks, fast runs across the whole highway and gold
-criticals on the big moments. Choruses light
+Every song has **Easy, Normal, Hard, Expert, Master** and **Overdrive**, with a level number on
+each (about 5–9 for Easy up to 27–33 for Master and 32–37 for Overdrive). Notes follow the loudest
+sound: the hits that stand out (kick, snare, accents) get notes first, and quieter melody notes only
+come in from Master up. Hi-hats and background parts never get a note on their own, and music that
+repeats is charted the same way each time. Your thumbs share the work across both sides of the
+highway. Easy is wide notes on the strong beats. Hard brings chords, sliding holds, flicks and
+**timed releases**: a hold with a solid outlined end means let go right on it (early or late
+costs), a thin end means let go whenever. Expert and up add **crossing holds** (two ribbons swap
+sides; each thumb keeps the one on its side), **hand-offs** (a ribbon crosses over and the other
+thumb takes it), rare trace sweeps, directional flicks and gold criticals on the big moments.
+Overdrive takes every hit the drums and melody play, doubles up the loud ones for both thumbs, and
+packs holds under busy taps. Choruses light
 up in **fever**: the road glows gold, but the notes never change colour.
 
 New here? **Note Lab** (first in the list) shows every note type in 45 seconds.
@@ -70,42 +75,42 @@ the pause screen too.
 
 ## Songs
 
-| Song | Theme | Tier | BPM | Levels (Easy · Normal · Hard · Expert · Master) |
+| Song | Theme | Tier | BPM | Levels (Easy · Normal · Hard · Expert · Master · Overdrive) |
 | --- | --- | --- | --- | --- |
-| Pixel Overture | Chiptune | Rookie | 104 | 8 · 12 · 19 · 23 · 30 |
-| Turbo Cartridge | Chiptune | Pro | 140 | 7 · 12 · 20 · 25 · 30 |
-| Castle Overdrive | Chiptune | Elite | 168 | 7 · 13 · 19 · 25 · 30 |
-| Haunted Hallway | Spooky | Rookie | 112 | 9 · 12 · 19 · 23 · 26 |
-| Graveyard Shift | Spooky | Pro | 138 | 8 · 12 · 20 · 24 · 30 |
-| Witching Hour | Spooky | Elite | 172 | 7 · 13 · 20 · 26 · 30 |
-| Garage Jam | Rock | Rookie | 104 | 8 · 12 · 19 · 23 · 26 |
-| Power Chord Party | Rock | Pro | 128 | 7 · 13 · 20 · 24 · 30 |
-| Amp Overload | Rock | Elite | 160 | 8 · 13 · 22 · 25 · 32 |
-| Hero's Dawn | Epic | Rookie | 120 | 8 · 13 · 20 · 24 · 27 |
-| Final Quest | Epic | Pro | 152 | 7 · 13 · 21 · 25 · 31 |
-| Dragon's Lair | Epic | Elite | 172 | 8 · 13 · 21 · 25 · 30 |
-| Starlight Drift | Space | Rookie | 108 | 9 · 13 · 19 · 23 · 26 |
-| Warp Speed | Space | Pro | 140 | 8 · 13 · 21 · 25 · 28 |
-| Galactic Showdown | Space | Elite | 168 | 7 · 13 · 20 · 26 · 29 |
-| Big Top Parade | Carnival | Rookie | 112 | 9 · 12 · 19 · 23 · 26 |
-| Clown Car Chaos | Carnival | Pro | 138 | 8 · 12 · 21 · 24 · 31 |
-| Ringmaster's Gallop | Carnival | Elite | 172 | 8 · 13 · 21 · 25 · 30 |
-| Café Cha-Cha | Salsa | Rookie | 112 | 9 · 12 · 19 · 23 · 27 |
-| Conga Line | Salsa | Pro | 140 | 8 · 13 · 20 · 24 · 30 |
-| Fuego Mambo | Salsa | Elite | 172 | 8 · 13 · 20 · 25 · 29 |
-| Block Party | Hip hop | Rookie | 88 | 8 · 12 · 18 · 23 · 27 |
-| Cipher Session | Hip hop | Pro | 130 | 7 · 12 · 20 · 24 · 31 |
-| Mic Drop | Hip hop | Elite | 165 | 8 · 13 · 21 · 25 · 29 |
-| Ode to Joy (Remix) | Classical | Rookie | 112 | 9 · 12 · 19 · 23 · 26 |
-| Für Elise Rocks | Classical | Pro | 138 | 7 · 13 · 21 · 25 · 31 |
-| Hall of the Mountain King | Classical | Elite | 126 | 8 · 14 · 21 · 27 · 31 |
+| Pixel Overture | Chiptune | Rookie | 104 | 8 · 13 · 17 · 22 · 27 · 32 |
+| Turbo Cartridge | Chiptune | Pro | 140 | 9 · 13 · 17 · 23 · 29 · 33 |
+| Castle Overdrive | Chiptune | Elite | 168 | 7 · 13 · 22 · 25 · 31 · 36 |
+| Haunted Hallway | Spooky | Rookie | 112 | 9 · 12 · 16 · 22 · 27 · 32 |
+| Graveyard Shift | Spooky | Pro | 138 | 9 · 13 · 18 · 24 · 29 · 34 |
+| Witching Hour | Spooky | Elite | 172 | 8 · 14 · 21 · 25 · 31 · 37 |
+| Garage Jam | Rock | Rookie | 104 | 8 · 12 · 16 · 22 · 27 · 32 |
+| Power Chord Party | Rock | Pro | 128 | 8 · 12 · 19 · 25 · 28 · 34 |
+| Amp Overload | Rock | Elite | 160 | 8 · 13 · 22 · 28 · 31 · 36 |
+| Hero's Dawn | Epic | Rookie | 120 | 8 · 12 · 17 · 22 · 28 · 32 |
+| Final Quest | Epic | Pro | 152 | 7 · 12 · 21 · 27 · 30 · 35 |
+| Dragon's Lair | Epic | Elite | 172 | 8 · 13 · 22 · 25 · 31 · 36 |
+| Starlight Drift | Space | Rookie | 108 | 9 · 13 · 17 · 22 · 27 · 32 |
+| Warp Speed | Space | Pro | 140 | 9 · 13 · 17 · 24 · 29 · 33 |
+| Galactic Showdown | Space | Elite | 168 | 8 · 14 · 22 · 25 · 31 · 37 |
+| Big Top Parade | Carnival | Rookie | 112 | 9 · 12 · 17 · 22 · 27 · 32 |
+| Clown Car Chaos | Carnival | Pro | 138 | 9 · 13 · 17 · 24 · 29 · 33 |
+| Ringmaster's Gallop | Carnival | Elite | 172 | 8 · 13 · 21 · 25 · 31 · 36 |
+| Café Cha-Cha | Salsa | Rookie | 112 | 9 · 12 · 18 · 23 · 28 · 32 |
+| Conga Line | Salsa | Pro | 140 | 9 · 13 · 19 · 24 · 30 · 35 |
+| Fuego Mambo | Salsa | Elite | 172 | 8 · 14 · 22 · 25 · 33 · 37 |
+| Block Party | Hip hop | Rookie | 88 | 8 · 12 · 17 · 22 · 27 · 32 |
+| Cipher Session | Hip hop | Pro | 130 | 9 · 13 · 19 · 25 · 29 · 36 |
+| Mic Drop | Hip hop | Elite | 165 | 8 · 12 · 20 · 25 · 29 · 35 |
+| Ode to Joy (Remix) | Classical | Rookie | 112 | 9 · 12 · 18 · 22 · 27 · 32 |
+| Für Elise Rocks | Classical | Pro | 138 | 9 · 13 · 20 · 26 · 29 · 35 |
+| Hall of the Mountain King | Classical | Elite | 126 | 9 · 14 · 21 · 27 · 31 · 37 |
 
 The first time you play a song, the phone synthesises it (a few seconds); after that it's saved.
 
 ## Your own music
 
 **MY MUSIC → IMPORT** takes an MP3 (or any audio file the phone can play). The game finds the beat
-and the notes, builds all five difficulties, and keeps the song on the phone. Songs imported in
+and the notes, builds all six difficulties, and keeps the song on the phone. Songs imported in
 Beat Frets 1.x carry over and get their new charts the first time you open them.
 
 ## World leaderboards
@@ -156,6 +161,11 @@ Pushes to the default branch deploy to GitHub Pages through `.github/workflows/p
 
 ## Versions
 
+- **2.4.0**: player feedback, round 3 (see [docs/FEEDBACK.md](docs/FEEDBACK.md)): notes follow
+  the loudest sound (loud hits first; no notes on quiet moments up to Expert), a harder Master and a
+  new **Overdrive** difficulty above it, timed-release holds (solid outlined end) next to
+  let-go-whenever holds (thin end), crossing holds and hand-offs, and Note Lab lessons for all three.
+  Imported songs are charted again with the new rules the next time you play them.
 - **2.3.0**: player feedback, round 2 (see [docs/FEEDBACK.md](docs/FEEDBACK.md)): notes follow the
   kick, snare and melody only, repeated music gets the same rhythm, both thumbs share the work
   across the sides instead of the middle, no more stacking on one spot, traces rare (Expert and

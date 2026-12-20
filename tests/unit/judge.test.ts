@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compile } from '../../src/chart/compile.ts';
-import { Judge, classify, comboBonus, gradeFor, maxScore, WINDOWS, LIFE, flickDirOk } from '../../src/game/judge.ts';
+import { compile, holdSpan as holdSpanOf } from '../../src/chart/compile.ts';
+import { Judge, classify, classifyRelease, comboBonus, gradeFor, maxScore, WINDOWS, LIFE, RELEASE_WINDOWS, flickDirOk } from '../../src/game/judge.ts';
 import { chart, finger } from './helpers.ts';
 
 // beat b is at 1 + b/2 seconds.
@@ -178,6 +178,91 @@ test('a cancelled finger keeps its hold through the hand-over', () => {
   j.handOver(1, 2);
   for (let t = at(0.5); t < at(2) + 0.1; t += 1 / 60) j.update(t, [finger(2, 2)]);
   assert.equal(j.c.holds[0].end.result, 'perfect');
+});
+
+test('timed releases: let go on the end, judged on a 1.5× window', () => {
+  assert.equal(classifyRelease(0.06), 'perfect');
+  assert.equal(classifyRelease(-0.1), 'great');
+  assert.equal(classifyRelease(0.15), 'good');
+  assert.equal(classifyRelease(-0.18), 'bad');
+  assert.equal(classifyRelease(0.2), 'miss');
+  assert.ok(Math.abs(RELEASE_WINDOWS.bad - WINDOWS.bad * 1.5) < 1e-9);
+  /** Hold beat 0–2 (timed end at 2 s), let go `off` seconds from the end (or never, with null). */
+  const play = (off: number | null) => {
+    const j = new Judge(compile(chart([{ type: 'hold', waypoints: [{ beat: 0, lane: 0, width: 4 }, { beat: 2, lane: 0, width: 4 }], end: 'timed' }])));
+    const f = finger(1, 2);
+    j.tap(f, at(0));
+    const lift = off == null ? Infinity : at(2) + off;
+    let t = at(0);
+    for (; t < Math.min(lift, at(2) + 0.4); t += 1 / 60) j.update(t, [f]);
+    if (off != null) j.release(f, false, lift);
+    for (; t < at(2) + 0.4; t += 1 / 60) j.update(t, []);
+    return j.c.holds[0].end;
+  };
+  assert.equal(play(0.02).result, 'perfect');
+  assert.equal(play(-0.03).result, 'perfect');
+  const early = play(-0.1);
+  assert.equal(early.result, 'great');
+  assert.ok(early.delta < 0, 'early shows FAST');
+  assert.equal(play(0.14).result, 'good');
+  assert.equal(play(-0.3).result, 'miss', 'let go well before the end');
+  const held = play(null);
+  assert.equal(held.result, 'bad', 'still holding long after the end');
+  assert.ok(held.delta > 0);
+});
+
+test("let-go-whenever ends don't care when you lift after the end", () => {
+  for (const extra of [0.01, 0.3, 2]) {
+    const j = new Judge(compile(chart([{ type: 'hold', waypoints: [{ beat: 0, lane: 0, width: 4 }, { beat: 2, lane: 0, width: 4 }] }])));
+    const f = finger(1, 2);
+    j.tap(f, at(0));
+    let t = at(0);
+    for (; t < at(2) + extra; t += 1 / 60) j.update(t, [f]);
+    j.release(f, false, t);
+    j.update(t + 0.05, []);
+    assert.equal(j.c.holds[0].end.result, 'perfect', `lift ${extra}s after`);
+  }
+});
+
+test('crossing holds: each thumb carries on with the ribbon on its side', () => {
+  // Two ribbons swap sides over two beats; the left thumb stays left, the right thumb right.
+  const j = new Judge(compile(chart([
+    { type: 'hold', waypoints: [{ beat: 0, lane: 2, width: 2, ease: 'inOut' }, { beat: 2, lane: 8, width: 2 }], end: 'timed' },
+    { type: 'hold', waypoints: [{ beat: 0, lane: 8, width: 2, ease: 'inOut' }, { beat: 2, lane: 2, width: 2 }] },
+  ])));
+  const L = finger(1, 3), R = finger(2, 9);
+  j.tap(L, at(0));
+  j.tap(R, at(0));
+  const span = { lane: 0, width: 0 };
+  for (let t = at(0); t < at(2) + 0.01; t += 1 / 60) {
+    // Each thumb follows whichever ribbon is on its side right now.
+    const [a, b] = j.c.holds.map((h) => { holdSpanOf(h, t, span); return span.lane + span.width / 2; });
+    j.update(t, [{ ...L, lane: Math.min(a, b) }, { ...R, lane: Math.max(a, b) }]);
+  }
+  j.release({ ...R, lane: 3 }, false, at(2) + 0.01);
+  j.release({ ...L, lane: 9 }, false, at(2) + 0.01);
+  for (let t = at(2) + 0.02; t < at(2) + 0.4; t += 1 / 60) j.update(t, []);
+  assert.ok(j.c.objs.every((o) => o.result === 'perfect'), j.c.objs.map((o) => o.kind + ':' + o.result).join(' '));
+});
+
+test('hand-off: the other thumb takes the ribbon over in the middle', () => {
+  const j = new Judge(compile(chart([
+    { type: 'hold', waypoints: [{ beat: 0, lane: 1, width: 2, ease: 'inOut' }, { beat: 1, lane: 5, width: 2, ease: 'inOut', tick: true }, { beat: 2, lane: 9, width: 2 }], end: 'timed' },
+  ])));
+  const span = { lane: 0, width: 0 };
+  const A = finger(1, 2), B = finger(2, 10);
+  j.tap(A, at(0));
+  let t = at(0);
+  for (; t < at(1); t += 1 / 60) { holdSpanOf(j.c.holds[0], t, span); j.update(t, [{ ...A, lane: span.lane + 1 }]); }
+  // B lands on the ribbon, then A lets go: the hold carries on.
+  holdSpanOf(j.c.holds[0], t, span);
+  j.update(t, [{ ...A, lane: span.lane + 1 }, { ...B, lane: span.lane + 1 }]);
+  j.release({ ...A, lane: span.lane + 1 }, false, t);
+  for (; t < at(2) + 0.02; t += 1 / 60) { holdSpanOf(j.c.holds[0], t, span); j.update(t, [{ ...B, lane: span.lane + 1 }]); }
+  assert.equal(j.c.holds[0].end.result, null, 'still held: not judged yet');
+  j.release({ ...B, lane: 10 }, false, at(2) + 0.02);
+  j.update(at(2) + 0.05, []);
+  assert.ok(j.c.objs.every((o) => o.result === 'perfect'), j.c.objs.map((o) => o.kind + ':' + o.result).join(' '));
 });
 
 test('traces: any touch is PERFECT, awarded on the beat', () => {

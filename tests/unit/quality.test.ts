@@ -16,9 +16,10 @@ test('every committed pack chart passes every feedback rule (docs/FEEDBACK.md)',
     const built = SongPack.build(song);
     const sounds = built.events.map((e) => ({ t: e.t, inst: e.inst, midi: e.midi }));
     const sections = packSections(song);
+    const onsets = SongPack.toAnalysis(built).onsets;
     const pack = JSON.parse(readFileSync(new URL(song.id + '.json', dir), 'utf8')) as SongCharts;
     for (const d of DIFFICULTIES) {
-      for (const p of problems(measure({ chart: pack.charts[d] as ChartFile, sounds, sections }), d)) broken.push(`${song.id} ${d}: ${p}`);
+      for (const p of problems(measure({ chart: pack.charts[d] as ChartFile, sounds, sections, onsets }), d)) broken.push(`${song.id} ${d}: ${p}`);
     }
   }
   assert.deepEqual(broken, []);
@@ -63,4 +64,39 @@ test('the generator charts repeated music the same way', () => {
     assert.ok(q.consistency! >= 0.95, `${d}: ${q.consistency}`);
     assert.equal(q.hatOnly, 0);
   }
+});
+
+test('the loudness rules: skipped loud hits and notes on quiet moments are caught', () => {
+  // Every beat: a loud kick on the beat, a quiet sound on the 8th after it.
+  const onsets = [];
+  for (let b = 0; b < 32; b += 0.5) onsets.push({ t: 1 + b * 0.5, s: b % 1 === 0 ? 1 : 0.3 });
+  // Notes only on the quiet 8ths: every loud hit has room but no note.
+  const notes: ChartNote[] = [];
+  for (let b = 0.5; b < 32; b += 1) notes.push({ type: 'tap', beat: b, lane: b % 2 > 1 ? 1 : 8, width: 3 });
+  const q = measure({ chart: chart(notes), onsets });
+  assert.equal(q.loudCovered, 0);
+  assert.equal(q.quietNotes, 1);
+  const p = problems(q, 'normal');
+  assert.ok(p.some((x) => x.startsWith('R10')));
+  assert.ok(p.some((x) => x.startsWith('R11')));
+  // On the beats instead: both rules pass.
+  const good = notes.map((n) => ({ ...n, beat: (n as { beat: number }).beat - 0.5 })) as ChartNote[];
+  const q2 = measure({ chart: chart(good), onsets });
+  assert.equal(q2.loudCovered, 1);
+  assert.equal(q2.quietNotes, 0);
+});
+
+test('R12: timed releases from Hard up, crossings and hand-offs from Expert up', () => {
+  const cross: ChartNote[] = [
+    { type: 'hold', waypoints: [{ beat: 0, lane: 2, width: 2 }, { beat: 2, lane: 8, width: 2 }], end: 'timed' },
+    { type: 'hold', waypoints: [{ beat: 0, lane: 8, width: 2 }, { beat: 2, lane: 2, width: 2 }] },
+    { type: 'hold', waypoints: [{ beat: 4, lane: 1, width: 2 }, { beat: 5, lane: 5, width: 2, tick: true }, { beat: 6, lane: 9, width: 2 }] },
+  ];
+  const q = measure({ chart: chart(cross) });
+  assert.equal(q.crossings, 1);
+  assert.equal(q.handoffs, 1);
+  assert.equal(q.timedEnds, 1);
+  assert.ok(problems(q, 'normal').some((x) => x.startsWith('R12 timed')));
+  assert.ok(problems(q, 'hard').some((x) => x.startsWith('R12 crossings')));
+  assert.ok(!problems(q, 'expert').some((x) => x.startsWith('R12')));
 });

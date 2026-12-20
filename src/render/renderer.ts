@@ -304,7 +304,7 @@ export class Renderer {
     const L = this.L, k = this.scale;
     const H = Math.max(8, Math.round(L.noteH * k));
     const pad = Math.round(H * 0.5);
-    const slice = (look: Look, thin: boolean): Slice => {
+    const slice = (look: Look, thin: boolean, outlined = look === 'flick' && !thin): Slice => {
       const [c0, c1, glow] = COLORS[look];
       const bodyH = thin ? Math.round(H * 0.42) : H;
       const cap = Math.round(bodyH * 0.9);
@@ -323,8 +323,9 @@ export class Renderer {
       g.restore();
       // Dark rim and a bright core: reads on any background.
       roundRect(g, pad + 0.5, pad + 0.5, W - 1, bodyH - 1, bodyH * 0.38);
-      if (look === 'flick' && !thin) {
-        // A bright white outline: a flick reads as a flick before its arrow does.
+      if (outlined) {
+        // A bright white outline: a flick reads as a flick before its arrow does, and a timed
+        // hold end (let go on it) as a solid cap, unlike the thin end of a let-go-whenever hold.
         g.strokeStyle = '#ffffff';
         g.lineWidth = Math.max(1.5, bodyH * 0.13);
       } else {
@@ -342,6 +343,7 @@ export class Renderer {
       this.notes.set(look, slice(look, false));
       this.notes.set(look + ':thin', slice(look, true));
     }
+    for (const look of ['hold', 'critical'] as Look[]) this.notes.set(look + ':cap', slice(look, false, true));
     // Flick arrows: a bold double dart per direction, straight up or tilted FLICK_TILT to
     // either side, and a small white chevron for the note body (same tilt).
     this.arrows.clear();
@@ -811,6 +813,7 @@ export class Renderer {
         case 'holdEnd':
           if (o.style === 'flick') { this.bar(o.critical ? 'critical' : 'flick', o.lane, o.width, d, false); this.arrow(o, d); }
           else if (o.style === 'trace') { this.bar(o.critical ? 'critical' : 'hold', o.lane, o.width, d, true); this.node(o, d); }
+          else if (o.style === 'timed') this.bar((o.critical ? 'critical' : 'hold') + ':cap', o.lane, o.width, d, false);
           else this.bar(o.critical ? 'critical' : 'hold', o.lane, o.width, d, true);
           break;
         default:

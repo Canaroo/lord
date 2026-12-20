@@ -5,6 +5,7 @@ import { compile, TempoMap, holdSpan, ease } from '../../src/chart/compile.ts';
 import { validateChart } from '../../src/chart/validate.ts';
 import { DIFFICULTIES, type ChartFile, type SongCharts } from '../../src/chart/schema.ts';
 import { NOTE_LAB } from '../../src/songs/tutorial.ts';
+import { measure } from '../../src/chart/quality.ts';
 import { buildPackCharts } from '../../src/songs/charts.ts';
 import { SongPack } from '../../src/songs/pack.js';
 import { chart } from './helpers.ts';
@@ -44,12 +45,12 @@ test('every committed chart validates and compiles', () => {
   }
 });
 
-test('difficulty climbs from Easy to Master in every song', () => {
+test('difficulty climbs from Easy to Overdrive in every song', () => {
   const index = JSON.parse(readFileSync(new URL('index.json', dir), 'utf8')) as { songs: { id: string; levels: Record<string, number> }[] } | { id: string; levels: Record<string, number> }[];
   const list = Array.isArray(index) ? index : index.songs;
   for (const s of list) {
     const lv = DIFFICULTIES.map((d) => s.levels[d]);
-    for (let i = 1; i < lv.length; i++) assert.ok(lv[i] >= lv[i - 1], `${s.id} ${lv.join(',')}`);
+    for (let i = 1; i < lv.length; i++) assert.ok(lv[i] > lv[i - 1], `${s.id} ${lv.join(',')}`);
     assert.ok(lv[4] > lv[0] + 10, `${s.id} spread`);
   }
 });
@@ -62,7 +63,7 @@ test('Master charts use every technique; Hard and up have holds', () => {
     const types = new Set(pack.charts.master!.notes.map((n) => n.type));
     if (['tap', 'flick', 'trace', 'hold'].every((t) => types.has(t as never))) all++;
     assert.ok(pack.charts.master!.notes.some((n) => n.critical), `${f} criticals`);
-    for (const d of ['hard', 'expert', 'master'] as const) {
+    for (const d of ['hard', 'expert', 'master', 'overdrive'] as const) {
       assert.ok(pack.charts[d]!.notes.filter((n) => n.type === 'hold').length >= 8, `${f} ${d} holds`);
     }
   }
@@ -83,6 +84,10 @@ test('Note Lab is valid and shows every note type', () => {
   for (const k of ['tap', 'flick', 'trace', 'holdStart', 'holdTick', 'holdEnd']) assert.ok(kinds.has(k as never), k);
   assert.ok(c.chords.length > 0);
   assert.ok(c.objs.some((o) => o.kind === 'holdEnd' && o.style === 'flick'));
+  assert.ok(c.objs.some((o) => o.kind === 'holdEnd' && o.style === 'timed'), 'a timed release');
+  assert.ok(c.objs.some((o) => o.kind === 'holdEnd' && o.style === 'release'), 'a let-go-whenever end');
+  const q = measure({ chart: NOTE_LAB });
+  assert.ok(q.crossings >= 1 && q.handoffs >= 1, 'a crossing and a hand-off');
 });
 
 test('validator catches bad charts', () => {

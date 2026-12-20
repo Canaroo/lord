@@ -6,8 +6,8 @@ description: Compose and add a new song to the Beat Frets song pack (src/songs/p
 # Add a song to Beat Frets
 
 Beat Frets is a landscape phone rhythm game (a PWA) a parent builds with their kids. Its song pack
-is composed as data in `src/songs/pack.js` and synthesised on the phone. Each song's five charts
-(Easy, Normal, Hard, Expert, Master on a 12-lane highway) are generated from it at build time by
+is composed as data in `src/songs/pack.js` and synthesised on the phone. Each song's six charts
+(Easy, Normal, Hard, Expert, Master, Overdrive on a 12-lane highway) are generated from it at build time by
 `npm run build-charts` into `public/charts/`, so charts are identical for every player and the
 world leaderboards stay fair. This skill turns a song idea into a finished, tested
 pack song, then publishes it and reports back with previews.
@@ -52,8 +52,8 @@ kids will play it dozens of times.
 npm run song-stats -- <song-id>
 ```
 
-It builds the song's five charts the way the game does and prints, for each: the level (Easy
-about 5–9 up to Master about 26–33), notes, notes per second, and the technique mix (holds,
+It builds the song's six charts the way the game does and prints, for each: the level (Easy
+about 5–9 up to Master about 27–33 and Overdrive about 32–37), notes, notes per second, and the technique mix (holds,
 flicks, traces, chords, criticals), plus any check the tests would fail. Adjust the patterns using
 the "what moves the numbers" table in the reference and re-run until there are no FAIL lines and
 the song sits where its tier should: clearly busier than the tier below in its theme, calmer than
@@ -72,7 +72,7 @@ node .claude/skills/add-song/scripts/render-check.cjs --preview <scratchpad>/pre
 `npm run chart-report -- <song-id>` checks the new song's charts against the player-feedback rules
 (docs/FEEDBACK.md): it must say every chart passes. `npm run build-charts` writes
 `public/charts/<id>.json` and the index; commit them with the song.
-`npm test` checks every chart is valid, levels climb Easy → Master, Hard and up have holds, and
+`npm test` checks every chart is valid, levels climb Easy → Overdrive, Hard and up have holds, and
 the committed charts match the generator (so it fails if you forgot `build-charts`). `render-check.cjs`
 synthesises the song in a real browser, the way a phone does on first play, reports length,
 loudness and build time, and saves an MP3 to listen to. Rendering takes 10–60 s per song, so pass
@@ -99,7 +99,7 @@ previews and the explanation so they can listen and ask for changes afterwards.
 Send the MP3 preview(s) with SendUserFile, then tell the user in chat:
 
 - What you made: title, theme, tier, tempo, key, sound, and one sentence on the musical idea.
-- A table with the level and notes per second on Easy, Normal, Hard, Expert and Master
+- A table with the level and notes per second on Easy, Normal, Hard, Expert, Master and Overdrive
   (alongside the theme's other songs when it helps show the tier step).
 - Length, first-play build time, the tests you ran, and the version it went out in.
 - For retunes, the before → after numbers and the leaderboard note.

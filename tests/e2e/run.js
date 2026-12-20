@@ -94,17 +94,27 @@ function planActions(page) {
         const t0 = o.style === 'trace' ? o.t - 0.03 : o.t;
         acts.push({ t: t0, type: 'down', id, x, y: yJ });
         const span = { lane: 0, width: 0 };
-        let last = x;
+        // A hand-off (one ribbon that crosses to the far side, with a tick in the middle): a second
+        // finger lands on it at the middle waypoint, and the first one lets go just after.
+        const side = (p) => Math.sign(p.lane + p.width / 2 - 6);
+        const first = h.pts[0], end = h.pts[h.pts.length - 1];
+        const mid = h.pts.length === 3 && h.pts[1].tick && side(first) === -side(end) && !c.holds.some((g) => g !== h && Math.abs(g.t0 - h.t0) < 0.002) ? h.pts[1] : null;
+        let fin = id, last = x;
         for (let t = o.t + 1 / 30; t < h.t1 - 0.02; t += 1 / 30) {
           bf.holdSpan(h, t, span);
           last = X(span.lane, span.width);
-          acts.push({ t, type: 'move', id, x: last, y: yJ });
+          if (mid && fin === id && t >= mid.t) {
+            fin = fid++;
+            acts.push({ t, type: 'down', id: fin, x: last, y: yJ }, { t: t + 0.05, type: 'up', id, x: last, y: yJ });
+          }
+          acts.push({ t, type: 'move', id: fin, x: last, y: yJ });
         }
         bf.holdSpan(h, h.t1, span);
         last = X(span.lane, span.width);
-        acts.push({ t: h.t1 - 0.02, type: 'move', id, x: last, y: yJ });
-        if (h.end.style === 'flick') flickMoves(id, last, yJ, h.t1 - 0.004, h.end.dir);
-        else acts.push({ t: h.t1 + 0.03, type: 'up', id, x: last, y: yJ });
+        acts.push({ t: h.t1 - 0.02, type: 'move', id: fin, x: last, y: yJ });
+        if (h.end.style === 'flick') flickMoves(fin, last, yJ, h.t1 - 0.004, h.end.dir);
+        // Timed ends: let go right on the end. Others: whenever after.
+        else acts.push({ t: h.t1 + (h.end.style === 'timed' ? 0.008 : 0.03), type: 'up', id: fin, x: last, y: yJ });
       }
     }
     acts.sort((a, b) => a.t - b.t || (a.type === 'up' ? -1 : 1));
@@ -202,7 +212,7 @@ function audioDrift(page) {
 
 const sections = {};
 
-/** Note Lab, played by the bot: every note type, chords with two thumbs, hold into flick, results. */
+/** Note Lab, played by the bot: every note type, chords with two thumbs, hold into flick, timed releases, crossings, a hand-off, results. */
 sections.play = async ({ browser, url }) => {
   const { page, cdp, errors } = await newPhone(browser, url);
   await enterSelect(page);
@@ -228,7 +238,7 @@ sections.play = async ({ browser, url }) => {
   const t = await tally(page);
   console.log('    ' + summary(t));
   assert.equal(t.by.tap.miss, 0, 'no missed taps');
-  for (const k of ['flick', 'trace', 'holdStart', 'holdTick', 'holdEnd:flick', 'holdEnd:release']) {
+  for (const k of ['flick', 'trace', 'holdStart', 'holdTick', 'holdEnd:flick', 'holdEnd:release', 'holdEnd:timed']) {
     assert.ok(t.by[k] && t.by[k].n > 0, `chart has ${k}`);
     assert.equal(t.by[k].miss + t.by[k].bad + t.by[k].none, 0, `${k} all hit`);
   }
@@ -433,7 +443,7 @@ sections.import = async ({ browser, url }) => {
     let bin = '';
     const bytes = new Uint8Array(out.buffer);
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return { wav: btoa(bin), beats: built.beats, sounds: built.events.map((e) => ({ t: e.t, inst: e.inst, midi: e.midi })) };
+    return { wav: btoa(bin), beats: built.beats, onsets: SongPack.toAnalysis(built).onsets, sounds: built.events.map((e) => ({ t: e.t, inst: e.inst, midi: e.midi })) };
   });
   const chooser = page.waitForEvent('filechooser');
   await page.evaluate(() => window.__bf.app.pickFile());
@@ -451,15 +461,18 @@ sections.import = async ({ browser, url }) => {
     }
     const beatFit = near / (song.beats.length - 1);
     const q = measure({ chart: c });
-    const qs = measure({ chart: c, sounds: song.sounds, tolerance: 0.03 });
-    lines.push(`${d}: beats on the song's ${(beatFit * 100).toFixed(0)}%, notes on kick/snare/melody ${(qs.onCore * 100).toFixed(0)}%, on hats alone ${(qs.hatOnly * 100).toFixed(1)}%`);
+    const qs = measure({ chart: c, sounds: song.sounds, onsets: song.onsets, tolerance: 0.03 });
+    lines.push(`${d}: beats on the song's ${(beatFit * 100).toFixed(0)}%, notes on kick/snare/melody ${(qs.onCore * 100).toFixed(0)}%, on hats alone ${(qs.hatOnly * 100).toFixed(1)}%, loud hits with a note ${(qs.loudCovered * 100).toFixed(0)}%, notes on quiet moments ${(qs.quietNotes * 100).toFixed(0)}%`);
+    console.log('    ' + lines[lines.length - 1]);
     assert.ok(beatFit > 0.95, `${d}: the chart's beats follow the song's (${(beatFit * 100).toFixed(0)}%)`);
     assert.ok(qs.onCore >= 0.75, `${d}: notes on kick, snare or melody (${(qs.onCore * 100).toFixed(0)}%)`);
     assert.ok(qs.hatOnly < 0.03, `${d}: notes on hi-hats alone (${(qs.hatOnly * 100).toFixed(1)}%)`);
+    // Loudness against the composition (the analyser can't tell instruments apart, so looser than pack charts).
+    assert.ok(qs.loudCovered >= 0.6, `${d}: loud hits with a note (${(qs.loudCovered * 100).toFixed(0)}%)`);
+    if (d === 'easy' || d === 'normal') assert.ok(qs.quietNotes <= 0.1, `${d}: notes on quiet moments (${(qs.quietNotes * 100).toFixed(0)}%)`);
     assert.deepEqual(problems(q, d), [], `${d}: chart rules`);
   }
-  console.log('    ' + lines.join('\n    '));
-  assert.equal(Object.keys(charts).length, 5, 'all five difficulties charted');
+  assert.equal(Object.keys(charts).length, 6, 'all six difficulties charted');
   assert.deepEqual(errors, []);
   await page.context().close();
 };

@@ -8,6 +8,11 @@
  * longer songs give more room. Life starts at 1000; at 0 the song plays on with the score frozen
  * (LIFE OUT) and a retry is always one tap away.
  *
+ * Hold ends: a 'release' end (the default) only asks you to stay on to the end, and a finger may
+ * come off whenever after that. A 'timed' end judges the moment the last finger leaves the
+ * ribbon against the end, on RELEASE_WINDOWS (1.5× the tap windows): early or late is GREAT,
+ * GOOD or BAD; letting go before the window is a MISS, and still holding past it is BAD.
+ *
  * Score: each object is worth 1000 × weight (1 a note, 1.5 critical, 0.1 a hold tick) ×
  * PERFECT 1 / GREAT 0.7 / GOOD 0.5 / BAD 0 / MISS 0, plus 1% per 100 combo (up to +10%).
  */
@@ -16,6 +21,12 @@ import { holdSpan } from '../chart/compile.ts';
 
 export const WINDOWS = { perfect: 0.0417, great: 0.0833, good: 0.1083, bad: 0.125 };
 export const CRITICAL_PERFECT = 0.05;
+/** Timed hold releases: a lift is harder to time than a touch, so 1.5× the tap windows. */
+export const RELEASE_SCALE = 1.5;
+export const RELEASE_WINDOWS = {
+  perfect: WINDOWS.perfect * RELEASE_SCALE, great: WINDOWS.great * RELEASE_SCALE,
+  good: WINDOWS.good * RELEASE_SCALE, bad: WINDOWS.bad * RELEASE_SCALE,
+};
 export const FACTOR: Record<Judgement, number> = { perfect: 1, great: 0.7, good: 0.5, bad: 0, miss: 0 };
 /**
  * Life. Damage per mistake is fixed (the reference game's values), and every PERFECT or GREAT
@@ -71,6 +82,9 @@ export function classify(delta: number, critical: boolean): Judgement {
   if (d <= WINDOWS.bad) return 'bad';
   return 'miss';
 }
+
+/** A timed hold release, `delta` seconds early (−) or late (+). */
+export const classifyRelease = (delta: number): Judgement => classify(delta / RELEASE_SCALE, false);
 
 export const comboBonus = (combo: number) => Math.min(MAX_BONUS, Math.floor(combo / 100) * 0.01);
 
@@ -155,7 +169,7 @@ export class Judge {
       s.combo = 0;
       s.fullCombo = false;
     }
-    if (TIMED.has(o.kind) || (o.kind === 'holdEnd' && o.style === 'flick')) {
+    if (TIMED.has(o.kind) || (o.kind === 'holdEnd' && (o.style === 'flick' || o.style === 'timed'))) {
       if (result === 'great' || result === 'good' || result === 'bad') { if (delta < 0) s.fast++; else s.late++; }
     }
     if (!s.lifeOut) {
@@ -241,11 +255,18 @@ export class Judge {
     return null;
   }
 
-  /** A finger lifted (or was cancelled). */
-  release(f: Finger, ghost: boolean): void {
+  /** A finger lifted (or was cancelled) at song time t (if known: it times hold releases). */
+  release(f: Finger, ghost: boolean, t?: number): void {
     this.armed.delete(f.id);
     if (ghost) return; // a cancelled finger keeps its hold for a moment (see update)
-    for (const h of this.c.holds) if (h.pointer === f.id) h.pointer = -1;
+    for (const h of this.c.holds) {
+      // The lift is the moment a ribbon stops being covered, to the millisecond, not the last frame.
+      if (t != null && h.covered && !h.end.result && t <= h.t1 + RELEASE_WINDOWS.bad) {
+        holdSpan(h, Math.min(t, h.t1), this.span);
+        if (h.pointer === f.id || inside(f.lane, this.span, PAD)) h.coveredAt = Math.max(h.coveredAt, t);
+      }
+      if (h.pointer === f.id) h.pointer = -1;
+    }
   }
 
   /** A new finger takes over a hold from a cancelled one (same thumb, re-reported). */
@@ -286,6 +307,7 @@ export class Judge {
       }
       if (h.pointer >= 0 && !fingers.some((f) => f.id === h.pointer)) h.pointer = -1;
       if (covered) h.coveredAt = t;
+      h.covered = covered;
       h.live = covered && t >= h.t0 - WINDOWS.perfect;
     }
 
@@ -322,6 +344,16 @@ export class Judge {
           const h = o.hold!;
           if (o.style === 'flick') {
             if (late > WINDOWS.bad) { this.record(o, 'miss', late, o.lane + o.width / 2); h.pointer = -1; }
+          } else if (o.style === 'timed') {
+            // Judged on the lift: the moment no finger covers the ribbon any more.
+            const RW = RELEASE_WINDOWS;
+            if (h.covered) {
+              if (late > RW.bad) { this.record(o, 'bad', RW.bad, o.lane + o.width / 2); h.pointer = -1; }
+            } else if (h.coveredAt >= o.t - RW.bad) {
+              const d = h.coveredAt - o.t;
+              this.record(o, classifyRelease(d), d, o.lane + o.width / 2);
+              h.pointer = -1;
+            } else if (late > RW.bad) { this.record(o, 'miss', late, o.lane + o.width / 2); h.pointer = -1; }
           } else if (late >= 0) {
             // No punishing release: covered up to (nearly) the end is PERFECT.
             this.record(o, o.t - h.coveredAt <= HOLD_GRACE ? 'perfect' : 'miss', 0, o.lane + o.width / 2);
