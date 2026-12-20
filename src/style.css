@@ -397,7 +397,8 @@ input[type='range']::-moz-range-thumb { width: 22px; height: 22px; border-radius
 .pause-screen .panel { min-width: min(420px, 70vw); text-align: center; border-radius: 14px; }
 .pause-screen .actions .btn { display: inline-flex; align-items: center; gap: 0.45em; }
 .pause-screen .big { font-family: var(--display); font-weight: 900; font-size: max(22px, calc(var(--u) * 8)); letter-spacing: 0.12em; margin-bottom: 4px; }
-.retry-chip { position: absolute; top: calc(var(--safe-t) + 34px); left: 50%; transform: translateX(-50%); z-index: 15; animation: blink 1.4s infinite; }
+/* Under the life bar, off the note path. */
+.retry-chip { position: absolute; top: calc(var(--safe-t) + 66px); left: calc(var(--safe-l) + 10px); z-index: 15; animation: blink 1.4s infinite; }
 
 /* ---- results ---- */
 .results { flex-direction: row; gap: calc(var(--u) * 4); align-items: stretch; background: radial-gradient(ellipse at 28% 45%, color-mix(in srgb, var(--gc, #8a4dff) 28%, transparent), transparent 60%), rgba(4, 2, 14, 0.62); }
