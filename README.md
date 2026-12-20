@@ -168,6 +168,9 @@ Pushes to the default branch deploy to GitHub Pages through `.github/workflows/p
 
 ## Versions
 
+- **2.6.3**: settings sliders only move on a deliberate sideways drag (from where they are, not
+  jumping to the finger), so scrolling the settings with a thumb never changes one by accident.
+  A tap on a slider does nothing; the − / + buttons still step speed and offset.
 - **2.6.2**: the judgement line sits higher (at least 24% of the screen above the bottom edge,
   was 17%) and the highway keeps 48 px clear of each side, so flicks, diagonal ones especially,
   start away from where Android's home, switch-apps and back swipes begin.
