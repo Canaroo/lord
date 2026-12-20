@@ -63,6 +63,13 @@ test('geometry: the judgement line, far end and lanes line up', () => {
   assert.ok(Math.abs(laneAtX(L, xAt(L, 7.5, 1)) - 7.5) < 1e-9);
   assert.ok(L.cx === 422, 'centred between the insets');
   assert.ok(L.yJ < 390 - 21, 'above the home indicator');
+  // Clear of Android's edge swipes (home / switch apps at the bottom, back at the sides), also in
+  // full screen where there are no insets.
+  for (const [w, h] of [[844, 390], [915, 412], [800, 360], [1024, 768]]) {
+    const F = makeLayout(w, h, 2, { l: 0, r: 0, t: 0, b: 0 });
+    assert.ok(h - F.yJ >= h * 0.24 - 1e-9, `${w}x${h}: line ${Math.round(h - F.yJ)} px above the bottom edge`);
+    assert.ok(xAt(F, 0, 1) >= 48 - 1e-9 && w - xAt(F, 12, 1) >= 48 - 1e-9, `${w}x${h}: highway clear of the sides`);
+  }
   assert.ok(scaleAt(L, -1) > 0 && Number.isFinite(scaleAt(L, -1)), 'below the line stays sane');
 });
 
